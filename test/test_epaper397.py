@@ -13,6 +13,7 @@ from unittest.mock import patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.epaper397 import folio_host as folio
 from tools.epaper397 import usb_host as host
 
 NOW = 1793196000
@@ -275,6 +276,31 @@ class LiveBridge(unittest.TestCase):
             saved = json.loads((Path(state) / "usb-status.json").read_text())
             self.assertEqual(saved["source_status"]["codex"]["value"], 14)
         self.assertTrue(usb.closed)
+
+
+class FolioTests(unittest.TestCase):
+    def test_missing_or_stale_readings_select_saved_mode(self):
+        self.assertIsNone(folio.weekly(source(stale=True), "codex", NOW))
+        self.assertIsNone(folio.weekly(source(), "claude", NOW))
+        port = unittest.mock.Mock()
+        folio.send(port, 0, None)
+        port.write.assert_called_once_with(b"0")
+
+    def test_folio_transfer_matches_the_firmware_wire_layout(self):
+        record = folio.weekly(source(), "codex", NOW)
+        port = unittest.mock.Mock()
+        with patch.object(folio.time, "time", return_value=NOW), patch.object(folio, "expect") as ack:
+            ack.return_value = "SAVED"
+            folio.send(port, 0, record)
+        saved, header, *chunks = [call.args[0] for call in port.write.call_args_list]
+        self.assertEqual(saved[:1], b"S")
+        self.assertEqual(len(saved), 89)
+        self.assertEqual(struct.unpack("<II", saved[1:9]), (0, zlib.crc32(saved[9:])))
+        self.assertEqual(struct.unpack_from("<IB", saved, 9), (NOW, 14))
+        raw = b"".join(chunks)
+        self.assertTrue(all(0 < len(chunk) <= 512 for chunk in chunks))
+        self.assertEqual(len(raw), 368 * 384 // 8)
+        self.assertEqual(header, b"~" + struct.pack("<IIII", 0x324C4F46, 0, len(raw), zlib.crc32(raw)))
 
 
 if __name__ == "__main__":

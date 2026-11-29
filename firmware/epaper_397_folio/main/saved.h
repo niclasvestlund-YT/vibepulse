@@ -1,0 +1,18 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+// Wire format is little endian. Host formats dates in the user's display timezone.
+typedef struct {
+    uint32_t epoch;
+    uint8_t percent;
+    char window[24];
+    char measured[24];
+    char reset[24];
+    uint8_t reserved[3];
+} reading_t;
+_Static_assert(sizeof(reading_t)==80,"wire layout");
+void saved_init(void);
+bool saved_put(unsigned page, const reading_t *value);
+void saved_draw(unsigned page, uint8_t *frame);
+uint32_t saved_epoch(unsigned page);

@@ -292,4 +292,4 @@ jobs:
         with:
           esp_idf_version: ${{ env.IDF_VERSION }}
           target: esp32s3
-          command: idf.py -C firmware/epaper_397 build
+          command: idf.py -C firmware/epaper_397 build && idf.py -C firmware/epaper_397_folio build
