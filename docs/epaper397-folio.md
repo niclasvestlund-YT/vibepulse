@@ -36,3 +36,47 @@ python3.12 -m venv .venv-paper
 The bridge checks the Folio protocol greeting before sending readings. Its default tokenserver URL is `http://127.0.0.1:8737`. Use `--url` for another configured local port. Run the bridge again after reconnecting USB. The Folio protocol also supports the filmed 1.3.2 prototype. That prototype's USB feed used a separate Codex source, so its quota window may differ.
 
 The bundled preview uses waiting states. Profile names and third-party marks identify the services shown.
+
+## Battery updates over home Wi-Fi
+
+The Mac runs a small HTTP bridge on its private IPv4 address. The panel fetches
+weekly readings at boot, five minutes after each attempt, or when you hold the
+rocker centre for one second. The radio stops between attempts. The Mac and
+bridge must be awake and reachable for a fresh reading. Missing sources leave
+their last observation on the panel. Muse works entirely on the panel.
+
+1. Build the Folio target above. For an existing build directory, verify the
+   generated partition table shows a 1500 KiB factory app at 0x10000. An older
+   local sdkconfig can retain the 1 MiB layout; select “Single factory app
+   (large)” under Partition Table in menuconfig and rebuild.
+2. On the identified, backed-up 3.97-inch unit, install the new partition table
+   **and** app in one USB flash session using the Folio target:
+   `idf.py -C firmware/epaper_397_folio -p /dev/cu.usbmodemYOUR_PORT flash`.
+   The original Folio layout and the large layout both place the 24 KiB NVS at
+   0x9000. Keep the backup and omit erase-flash. An app-only update from the
+   original layout leaves the old size limit in place.
+3. Stop any USB bridge using this port. With the Python environment from the
+   previous section, pair once. Replace the example address with the Mac's
+   actual private LAN IPv4 address. Reserve that address in your router or
+   pair again if it changes.
+
+   ```sh
+   .venv-paper/bin/python -m tools.epaper397.folio_wifi pair --host 192.168.1.20 --port /dev/cu.usbmodemYOUR_PORT
+   ```
+
+   Enter the 2.4 GHz WPA2-compatible network name and password in the terminal.
+   Pairing writes them to the panel's NVS over USB and restarts the panel.
+   The default build stores NVS unencrypted. Pair again to change networks.
+4. With the tokenserver running, start the bridge on the same Mac:
+
+   ```sh
+   .venv-paper/bin/python -m tools.epaper397.folio_wifi serve --host 192.168.1.20
+   ```
+
+   Keep this process running. Hosts that can reach TCP port 8738 can read the
+   quota percentages and timestamps. Use a trusted LAN with no router port
+   forwarding. The firmware initiates the connection. Wi-Fi updates readings;
+   firmware installation uses USB.
+5. Unplug USB, hold the rocker centre and check for a GET in the bridge terminal.
+   Compare “Last reading” with a fresh source observation. Turn off the bridge
+   and browse all four profiles, then restart it and request another sync.

@@ -29,6 +29,10 @@ void saved_init(void) {
 }
 uint32_t saved_epoch(unsigned i) { return i<3 ? records[i].epoch : 0; }
 
+bool saved_matches(unsigned i, const reading_t *r) {
+    return i < 3 && memcmp(r, &records[i], sizeof(*r)) == 0;
+}
+
 bool saved_put(unsigned i,const reading_t *r) {
     if (i>=3 || !sane(r)) return false;
     if (memcmp(r,&records[i],sizeof(*r))==0) return true;

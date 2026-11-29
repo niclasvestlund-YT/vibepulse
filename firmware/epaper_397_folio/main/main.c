@@ -13,6 +13,8 @@
 #include "epaper_port.h"
 #include "saved.h"
 #include "motion.h"
+#include "folio_wifi.h"
+#include "esp_system.h"
 #include "panel_power.h"
 
 
@@ -149,13 +151,18 @@ static void buttons(void *unused) {
     while (true) {
         for (int i = 0; i < 3; i++) {
             if (gpio_get_level(pins[i])) {
+                if (i == 1 && held[i] && counts[i] < 50) xQueueSend(button_queue, &i, 0);
                 counts[i] = 0;
                 held[i] = false;
             } else {
-                if (counts[i] < 3) counts[i]++;
+                if (counts[i] < 51) counts[i]++;
+                if (i == 1 && counts[i] == 50) {
+                    int sync = 3;
+                    xQueueSend(button_queue, &sync, 0);
+                }
                 if (counts[i] == 3 && !held[i]) {
                     held[i] = true;
-                    xQueueSend(button_queue, &i, 0);
+                    if (i != 1) xQueueSend(button_queue, &i, 0);
                 }
             }
         }
@@ -180,12 +187,14 @@ void app_main(void) {
     epaper_port_init();
     ESP_ERROR_CHECK(panel_power_init());
     saved_init();
+    folio_wifi_start();
     xTaskCreate(buttons, "rocker", 3072, NULL, 3, NULL);
     draw(true, "boot");
     for (;;) {
         int event;
         if (xQueueReceive(button_queue, &event, pdMS_TO_TICKS(20)) == pdTRUE) {
-            if (event != 1) {
+            if (event == 3) folio_wifi_now();
+            else if (event != 1) {
                 navigate(event == 2, "rocker");
             } else if (page != 0) {
                 page = 0;
@@ -196,6 +205,21 @@ void app_main(void) {
         }
         uint8_t c;
         if (usb_serial_jtag_read_bytes(&c, 1, 0) == 1) {
+            if (c == 'W') {
+                const char msg[] = "FOLIO WIFI 1 READY\n";
+                usb_serial_jtag_write_bytes(msg, sizeof(msg)-1, pdMS_TO_TICKS(100));
+            }
+            if (c == 'K') {
+                wifi_pair_t pair;
+                uint32_t crc;
+                if (receive_exact(&pair, sizeof(pair)) && receive_exact(&crc, sizeof(crc)) &&
+                    esp_rom_crc32_le(0, (const uint8_t *)&pair, sizeof(pair)) == crc && folio_pair(&pair)) {
+                    const char msg[] = "FOLIO WIFI SAVED\n";
+                    usb_serial_jtag_write_bytes(msg, sizeof(msg)-1, pdMS_TO_TICKS(100));
+                    vTaskDelay(pdMS_TO_TICKS(250));
+                    esp_restart();
+                }
+            }
             if (c == 'S') receive_saved();
             if (c == 'C') cache_status();
             if (c >= '0' && c <= '2') go_offline(c-'0');
@@ -205,6 +229,14 @@ void app_main(void) {
         }
         for (unsigned i=0; i<ACTIVE_PAGES; ++i) {
             if (valid[i] && (!usb_serial_jtag_is_connected() || esp_timer_get_time()-last_seen[i] > 100000000)) go_offline(i);
+        }
+        wifi_snapshot_t snapshot;
+        if (folio_wifi_receive(&snapshot)) {
+            for (unsigned i = 0; i < ACTIVE_PAGES; ++i) {
+                const reading_t *r = &snapshot.readings[i];
+                if (r->epoch && r->epoch >= saved_epoch(i) && !saved_matches(i, r) &&
+                    saved_put(i, r) && page == i && !valid[i]) draw(false, "wifi");
+            }
         }
         if (motion_advance()) {
             draw(false,"pose");

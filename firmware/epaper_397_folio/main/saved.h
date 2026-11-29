@@ -16,3 +16,4 @@ void saved_init(void);
 bool saved_put(unsigned page, const reading_t *value);
 void saved_draw(unsigned page, uint8_t *frame);
 uint32_t saved_epoch(unsigned page);
+bool saved_matches(unsigned page, const reading_t *value);

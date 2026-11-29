@@ -112,7 +112,7 @@ def weekly(data, provider, now):
     return "Weekly", percent, reset, seen, "Synced"
 
 
-def send(port, index, record):
+def encode_reading(record):
     now = time.time()
     if record:
         label, percent, reset, seen, _ = record
@@ -125,9 +125,8 @@ def send(port, index, record):
         ):
             record = None
     if not record:
-        port.write(bytes([ord("0") + index]))
-        return
-    reading = struct.pack(
+        return None
+    return struct.pack(
         "<IB24s24s24s3x",
         int(seen),
         round(percent),
@@ -135,6 +134,13 @@ def send(port, index, record):
         stamp(seen, "%b %d %Y, %H:%M").encode("ascii"),
         stamp(reset, "%b %d %Y, %H:%M").encode("ascii") if reset else b"-",
     )
+
+
+def send(port, index, record):
+    reading = encode_reading(record)
+    if reading is None:
+        port.write(bytes([ord("0") + index]))
+        return
     checksum = zlib.crc32(reading)
     port.write(b"S" + struct.pack("<II", index, checksum) + reading)
     reply = expect(port, (f"SAVED {index} {checksum:08x}", f"OLDER {index}"))
