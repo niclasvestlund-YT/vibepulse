@@ -21,8 +21,15 @@ def weekly(support, now):
     except (OSError, ValueError, IndexError, TypeError, KeyError, AttributeError):
         return None
     readings = []
-    for query in ("via=plan", "cedar_ember=1&skip_spend=1"):
-        key = f"1/0/https://claude.ai/api/organizations/{org}/usage?{query}".encode()
+    # Settings and the plan popover cache the same quota under different URLs.
+    for suffix in (
+        "",
+        "?via=plan",
+        "?skip_spend=1",
+        "?cedar_ember=1&skip_spend=1",
+        "?starry_waterfall=code_usage_band&skip_spend=1",
+    ):
+        key = f"1/0/https://claude.ai/api/organizations/{org}/usage{suffix}".encode()
         name = hashlib.sha1(key).digest()[:8][::-1].hex() + "_0"
         try:
             with (root / "Cache/Cache_Data" / name).open("rb") as cache:
