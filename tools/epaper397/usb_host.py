@@ -102,7 +102,7 @@ def retain_reset_deadlines(current, previous):
     data.pop("reset_deadlines", None)
     old = previous.get("reset_deadlines") or {}
     deadlines = {}
-    for provider in ("codex", "claude"):
+    for provider in ("codex", "claude", "claudeModel"):
         candidate = quota(data, provider, time.time())[2]
         prior = old.get(provider)
         deadlines[provider] = (

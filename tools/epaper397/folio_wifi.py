@@ -37,7 +37,7 @@ class Bridge(BaseHTTPRequestHandler):
         if self.headers.get_all("Host") != [f"{host}:{port}"]:
             self.send_error(400)
             return
-        if self.path not in ("/folio/v1", "/folio/v2"):
+        if self.path not in ("/folio/v1", "/folio/v2", "/folio/v3"):
             self.send_error(404)
             return
         with self.server.snapshot_lock:
@@ -57,11 +57,12 @@ class Bridge(BaseHTTPRequestHandler):
             folio.weekly(snapshot, "claude", now, max_age=None)
             or claude_desktop.weekly(folio.SUPPORT, now),
         )
-        header = (
-            struct.pack("<4sI", b"FOL2", int(now))
-            if self.path == "/folio/v2"
-            else b"FOL1"
-        )
+        header = b"FOL1"
+        if self.path == "/folio/v2":
+            header = struct.pack("<4sI", b"FOL2", int(now))
+        elif self.path == "/folio/v3":
+            header = struct.pack("<4sI", b"FOL3", int(now))
+            records += (folio.fable(snapshot, now),)
         body = header + b"".join(folio.encode_reading(r) or bytes(80) for r in records)
         body += struct.pack("<I", zlib.crc32(body))
         self.send_response(200)
@@ -82,7 +83,7 @@ def configure(action, host, port_name, profile):
         folio.expect(dev, "FOLIO WIFI 1 READY")
         if action != "pair":
             dev.write(b"?")
-            folio.expect(dev, "FOLIO 1.4.0 status page=")
+            folio.expect(dev, ("FOLIO 1.4.0 status page=", "FOLIO 1.5.0 status page="))
             if action == "unpair":
                 dev.write(b"!UNPAIR")
                 folio.expect(dev, "FOLIO UNPAIRED")

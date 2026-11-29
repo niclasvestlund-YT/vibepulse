@@ -112,6 +112,13 @@ def weekly(data, provider, now, *, max_age=180):
     return "Weekly", percent, reset, seen, "Synced"
 
 
+def fable(data, now):
+    tokens = data.get("tokens") or {}
+    if tokens.get("claudeModelWeekLabel") != "FABLE · WEEK":
+        return None
+    return weekly(data, "claudeModel", now, max_age=None)
+
+
 def encode_reading(record):
     now = time.time()
     if record:
@@ -141,13 +148,17 @@ def encode_reading(record):
 def send(port, index, record):
     reading = encode_reading(record)
     if reading is None:
-        port.write(bytes([ord("0") + index]))
+        if index < 3:
+            port.write(bytes([ord("0") + index]))
         return
     checksum = zlib.crc32(reading)
     port.write(b"S" + struct.pack("<II", index, checksum) + reading)
     reply = expect(port, (f"SAVED {index} {checksum:08x}", f"OLDER {index}"))
     if reply.startswith("OLDER"):
-        port.write(bytes([ord("0") + index]))
+        if index < 3:
+            port.write(bytes([ord("0") + index]))
+        return
+    if index == 3:
         return
     raw = render(record)
     crc = zlib.crc32(raw)
@@ -164,7 +175,7 @@ def run(port_name, url):
     device.port = paper.check_identity(port_name)
     with device:
         device.write(b"?")
-        expect(device, ("FOLIO 1.3.2 status page=", "FOLIO 1.4.0 status page="))
+        greeting = expect(device, ("FOLIO 1.3.2 status page=", "FOLIO 1.4.0 status page=", "FOLIO 1.5.0 status page="))
         previous = {}
         while True:
             tokens = paper.get_json(url.rstrip("/") + "/api/tokens")
@@ -184,6 +195,8 @@ def run(port_name, url):
                 )
             ):
                 send(device, index, record)
+            if greeting.startswith("FOLIO 1.5.0 "):
+                send(device, 3, fable(previous, now))
             time.sleep(30)
 
 

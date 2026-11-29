@@ -12,6 +12,8 @@ typedef struct {
     uint8_t reset_delta[3];
 } reading_t;
 _Static_assert(sizeof(reading_t)==80,"wire layout");
+enum { FABLE_RECORD = 3, READING_COUNT = 4 };
+void saved_claude(uint8_t *frame, uint64_t now);
 void saved_init(void);
 bool saved_put(unsigned page, const reading_t *value);
 void saved_draw(unsigned page, uint8_t *frame);

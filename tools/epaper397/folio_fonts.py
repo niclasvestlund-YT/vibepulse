@@ -15,7 +15,7 @@ def generate():
     for name, size, bold, chars in [
         ("date36", 32, True, alphabet + "abcdefghijklmnopqrstuvwxyz ,:-"),
         ("large", 89, True, "0123456789%"),
-        ("label", 20, False, alphabet + " -"),
+        ("label", 20, False, alphabet + " -%:abcdefghijklmnopqrstuvwxyz,"),
     ]:
         face = render.font(size, bold=bold)
         glyphs, bits = [], bytearray()

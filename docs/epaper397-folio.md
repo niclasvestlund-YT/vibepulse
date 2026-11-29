@@ -119,3 +119,11 @@ tries the Claude Desktop usage cache for the organization in the latest local
 plan-history sample. It accepts the general seven-day quota from an unexpired
 window observed within the past 24 hours. “Last reading” remains the app's
 observation time. Grok likewise reflects the Grok Bot app's own observation.
+
+Folio 1.5 adds a Fable weekly meter beneath the overall Claude weekly quota.
+Each meter uses its own reported reset time, rounded to the tokenserver's
+minute resolution. The Wi-Fi bridge serves older firmware on v1/v2 and adds
+a fourth saved observation on v3 for Fable. The Claude Desktop fallback
+supplies the overall quota only. The USB bridge also negotiates support for
+the extra record. Firmware 1.4 and 1.5 use a single factory app partition
+and support USB firmware installation. Profile readings update over Wi-Fi.

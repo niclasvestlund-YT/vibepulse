@@ -25,6 +25,11 @@ class FolioWifi(unittest.TestCase):
         now = int(time.time())
         tokens = {
             "v": 2,
+            "claudeModelWeekLabel": "FABLE · WEEK",
+            "claudeModelWeekPct": 26,
+            "claudeModelWeekObservedAt": now,
+            "claudeModelWeekResetMin": 32,
+            "claudeModelWeekStale": False,
             "codexWeekPct": 0,
             "codexWeekObservedAt": now - 240,
             "codexWeekResetMin": 20,
@@ -50,6 +55,8 @@ class FolioWifi(unittest.TestCase):
                         data = response.read()
                     with urllib.request.urlopen(url + "/v2", timeout=2) as response:
                         v2 = response.read()
+                    with urllib.request.urlopen(url + "/v3", timeout=2) as response:
+                        v3 = response.read()
                     request = urllib.request.Request(
                         url + "/v2", headers={"Host": "foreign.invalid"}
                     )
@@ -59,6 +66,12 @@ class FolioWifi(unittest.TestCase):
                 finally:
                     server.shutdown()
                     worker.join(3)
+        self.assertEqual((len(v3), v3[:4]), (332, b"FOL3"))
+        self.assertEqual(struct.unpack_from("<IB", v3, 248), (now, 26))
+        self.assertGreater(int.from_bytes(v3[325:328], "little"), 0)
+        self.assertEqual(v3[-4:], struct.pack("<I", zlib.crc32(v3[:-4])))
+        tokens["claudeModelWeekLabel"] = "SONNET · WEEK"
+        self.assertIsNone(wifi.folio.fable({"tokens": tokens}, now))
         self.assertEqual(len(v2), 252)
         magic, clock = struct.unpack_from("<4sI", v2)
         self.assertEqual(magic, b"FOL2")

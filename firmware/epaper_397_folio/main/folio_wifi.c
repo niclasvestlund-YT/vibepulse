@@ -43,7 +43,7 @@ static void event(void *arg, esp_event_base_t base, int32_t id, void *data) {
 
 static bool fetch(wifi_snapshot_t *result) {
     char url[64];
-    snprintf(url, sizeof(url), "http://%s:8738/folio/v2", settings.host);
+    snprintf(url, sizeof(url), "http://%s:8738/folio/v3", settings.host);
     esp_http_client_config_t cfg = {.url=url, .timeout_ms=5000, .disable_auto_redirect=true};
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (!client) return false;
@@ -51,7 +51,7 @@ static bool fetch(wifi_snapshot_t *result) {
         esp_http_client_fetch_headers(client) == sizeof(*result) &&
         esp_http_client_get_status_code(client) == 200 &&
         esp_http_client_read_response(client, (char *)result, sizeof(*result)) == sizeof(*result) &&
-        memcmp(result->magic, "FOL2", 4) == 0 && result->now > 0 &&
+        memcmp(result->magic, "FOL3", 4) == 0 && result->now > 0 &&
         esp_rom_crc32_le(0, (uint8_t *)result, sizeof(*result)-4) == result->crc;
     esp_http_client_cleanup(client);
     return ok;

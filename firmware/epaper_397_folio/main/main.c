@@ -31,13 +31,13 @@ static bool awaiting_sync, shown_expired;
 static int64_t clock_offset;
 
 static bool expired(void) {
-    return clock_offset && saved_expired(page, clock_offset + esp_timer_get_time()/1000000);
+    return page < 3 && clock_offset && saved_expired(page, clock_offset + esp_timer_get_time()/1000000);
 }
 static uint8_t *frame;
 
 static void report(const char *source) {
     char msg[100];
-    int len = snprintf(msg, sizeof(msg), "FOLIO 1.4.0 %s page=%u name=%s\n",
+    int len = snprintf(msg, sizeof(msg), "FOLIO 1.5.0 %s page=%u name=%s\n",
                        source, page + 1, names[page]);
     usb_serial_jtag_write_bytes(msg, len, pdMS_TO_TICKS(10));
 }
@@ -66,14 +66,16 @@ static void receive_saved(void) {
     uint32_t header[2];
     reading_t r;
     if (!receive_exact(header,sizeof(header)) || !receive_exact(&r,sizeof(r))) return;
-    if (header[0]>=ACTIVE_PAGES || esp_rom_crc32_le(0,(uint8_t *)&r,sizeof(r))!=header[1]) return;
+    if (header[0]>=READING_COUNT || esp_rom_crc32_le(0,(uint8_t *)&r,sizeof(r))!=header[1]) return;
     if (saved_epoch(header[0])>r.epoch) {
         char older[32];
         int n=snprintf(older,sizeof(older),"OLDER %u\n",(unsigned)header[0]);
         usb_serial_jtag_write_bytes(older,n,pdMS_TO_TICKS(50));
         return;
     }
+    bool changed = !saved_matches(header[0], &r);
     if (!saved_put(header[0],&r)) return;
+    if (changed && header[0] == FABLE_RECORD && page == 2) draw(false, "fable");
     char msg[64];
     int n=snprintf(msg,sizeof(msg),"SAVED %u %08" PRIx32 "\n",(unsigned)header[0],header[1]);
     usb_serial_jtag_write_bytes(msg,n,pdMS_TO_TICKS(50));
@@ -89,10 +91,10 @@ static void cache_status(void) {
     int battery = -1;
     panel_battery_present(&battery);
     char msg[150];
-    int n=snprintf(msg,sizeof(msg),"CACHE %lu %lu %lu page=%u live=%d battery=%d min_heap=%u wifi_stack_free=%u\n",
+    int n=snprintf(msg,sizeof(msg),"CACHE %lu %lu %lu page=%u live=%d battery=%d min_heap=%u wifi_stack_free=%u fable=%lu\n",
                    (unsigned long)saved_epoch(0),(unsigned long)saved_epoch(1),(unsigned long)saved_epoch(2),
                    page+1,page<3 && valid[page],battery,
-                   (unsigned)esp_get_minimum_free_heap_size(), folio_wifi_stack_free());
+                   (unsigned)esp_get_minimum_free_heap_size(), folio_wifi_stack_free(), (unsigned long)saved_epoch(FABLE_RECORD));
     usb_serial_jtag_write_bytes(msg,n,pdMS_TO_TICKS(50));
 }
 
@@ -128,6 +130,8 @@ static void draw(bool full, const char *source) {
             memcpy(frame + (row + 64) * 100 + 4, tiles[page] + row * TILE_STRIDE, TILE_STRIDE);
     }
     else if (page < ACTIVE_PAGES) saved_draw(page, frame);
+    if (page == 2 && saved_epoch(2))
+        saved_claude(frame, clock_offset ? clock_offset + esp_timer_get_time()/1000000 : 0);
     motion_apply(frame);
     shown_expired = expired();
     if (sync_status) saved_status(frame, sync_status);
@@ -276,12 +280,13 @@ void app_main(void) {
             if (snapshot.now) clock_offset = (int64_t)snapshot.now - esp_timer_get_time()/1000000;
             bool redraw = awaiting_sync;
             bool current = false;
-            for (unsigned i = 0; i < ACTIVE_PAGES; ++i) {
+            for (unsigned i = 0; i < READING_COUNT; ++i) {
                 const reading_t *r = &snapshot.readings[i];
                 if (!r->epoch || r->epoch > (uint64_t)snapshot.now + 90 || r->epoch < saved_epoch(i)) continue;
                 bool changed = !saved_matches(i, r);
                 if (changed && !saved_put(i, r)) continue;
-                if (i == page) {
+                if (page == 2 && (i == 2 || i == FABLE_RECORD)) redraw |= changed;
+                if (i < ACTIVE_PAGES && i == page) {
                     current = true;
                     redraw |= changed && !valid[i];
                 }
