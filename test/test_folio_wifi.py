@@ -1,5 +1,10 @@
 from pathlib import Path
 import sys
+import hashlib
+import json
+import tempfile
+from email.utils import formatdate
+import zstandard
 import socket
 import struct
 import threading
@@ -32,6 +37,7 @@ class FolioWifi(unittest.TestCase):
             with (
                 patch.object(wifi.paper, "get_json", return_value=tokens),
                 patch.object(wifi.folio, "grok", side_effect=FileNotFoundError),
+                patch.object(wifi.claude_desktop, "weekly", return_value=None),
             ):
                 worker = threading.Thread(target=server.serve_forever)
                 worker.start()
@@ -65,6 +71,39 @@ class FolioWifi(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<IB", data, 4), (now - 240, 0))
         self.assertEqual(data[84:244], bytes(160))
         self.assertEqual(data[244:], struct.pack("<I", zlib.crc32(data[:244])))
+
+    def test_desktop_uses_response_time_and_rejects_expired_window(self):
+        org = "f0e19e89-77f8-4937-98b2-192c587b182a"
+        now = 1795950000
+        key = f"1/0/https://claude.ai/api/organizations/{org}/usage?via=plan".encode()
+        name = hashlib.sha1(key).digest()[:8][::-1].hex() + "_0"
+        with tempfile.TemporaryDirectory() as folder:
+            support = Path(folder)
+            root = support / "Claude"
+            cache = root / "Cache/Cache_Data"
+            cache.mkdir(parents=True)
+            (root / "plan-usage-history.json").write_text(
+                json.dumps({"samples": [{"org": org}]})
+            )
+            for reset, valid in (
+                ("2026-12-01T00:00:00Z", True),
+                ("2026-11-27T00:00:00Z", False),
+            ):
+                data = json.dumps(
+                    {"seven_day": {"resets_at": reset, "utilization": 0}}
+                ).encode()
+                compressed = zstandard.ZstdCompressor().compress(data)
+                metadata = (
+                    b"\x00date: "
+                    + formatdate(now - 300, usegmt=True).encode()
+                    + b"\x00"
+                )
+                (cache / name).write_bytes(bytes(24) + key + compressed + metadata)
+                reading = wifi.claude_desktop.weekly(support, now)
+                if valid:
+                    self.assertEqual((reading[1], reading[3]), (0, now - 300))
+                else:
+                    self.assertIsNone(reading)
 
     def test_bind_requires_loopback_or_private_address(self):
         for host in ("0.0.0.0", "8.8.8.8", "224.0.0.1"):

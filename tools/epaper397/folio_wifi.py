@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import serial
 
+from . import claude_desktop
 from . import folio_host as folio
 from . import usb_host as paper
 
@@ -53,7 +54,8 @@ class Bridge(BaseHTTPRequestHandler):
         records = (
             folio.weekly(snapshot, "codex", now, max_age=None),
             grok,
-            folio.weekly(snapshot, "claude", now, max_age=None),
+            folio.weekly(snapshot, "claude", now, max_age=None)
+            or claude_desktop.weekly(folio.SUPPORT, now),
         )
         header = (
             struct.pack("<4sI", b"FOL2", int(now))

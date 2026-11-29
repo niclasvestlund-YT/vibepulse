@@ -113,3 +113,9 @@ To test the automatic poll, leave the bridge running for at least five
 minutes after the last manual attempt finishes. Watch the request log and
 compare the observation time with the source. Measure battery life and
 the heap and stack low-water marks on the physical unit.
+
+When the tokenserver has no usable Claude weekly quota, the Mac Wi-Fi bridge
+tries the Claude Desktop usage cache for the organization in the latest local
+plan-history sample. It accepts the general seven-day quota from an unexpired
+window observed within the past 24 hours. “Last reading” remains the app's
+observation time. Grok likewise reflects the Grok Bot app's own observation.
