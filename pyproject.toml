@@ -39,3 +39,7 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = ["F", "E722", "B", "S110", "PLE", "PLW0602"]
+
+# The shared test manifest is a list of module names, not Python source.
+[tool.ruff.lint.per-file-ignores]
+"test/tokenserver-suite.txt" = ["B018", "F821"]

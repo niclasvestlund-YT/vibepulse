@@ -784,39 +784,13 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
                 self.assertEqual(
                     tokenserver._ota_available_version(), "v0.2.0-new")
 
-    def test_desktop_process_token_wins_over_expired_keychain_token(self):
-        process_command = (
-            "/Users/test/Library/Application Support/Claude/claude-code/"
-            "2.1.219/claude.app/Contents/MacOS/claude "
-            "CLAUDE_CODE_OAUTH_TOKEN=fresh-process-token"
-        )
-        expired_keychain = json.dumps({
-            "claudeAiOauth": {
-                "accessToken": "expired-keychain-token",
-                "expiresAt": 1,
-            },
-        })
-
-        def run(command, **_kwargs):
-            if command[0] == "pgrep":
-                return mock.Mock(stdout="123\n")
-            if command[0] == "ps":
-                return mock.Mock(stdout=process_command)
-            if command[0] == "security":
-                return mock.Mock(stdout=expired_keychain, returncode=0)
-            raise AssertionError(command)
-
+    def test_oauth_candidates_do_not_inspect_processes(self):
         with mock.patch.object(tokenserver, "_IS_WINDOWS", False), \
-                mock.patch.object(tokenserver.subprocess, "run",
-                                  side_effect=run):
-            candidates = tokenserver._read_oauth_candidates()
-
-        # The process token first, but the expired keychain entry stays as
-        # a fallback -- the probe's expiry guard sorts it out when needed.
-        self.assertEqual(candidates, [
-            ("fresh-process-token", None),
-            ("expired-keychain-token", 1),
-        ])
+                mock.patch.object(tokenserver, "_read_keychain_oauth",
+                                  return_value=("saved", 1)), \
+                mock.patch.object(tokenserver.subprocess, "run") as run:
+            self.assertEqual(tokenserver._read_oauth_candidates(), [("saved", 1)])
+            run.assert_not_called()
 
     def test_unrelated_process_token_is_ignored(self):
         unrelated_command = (
@@ -1599,7 +1573,8 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             tokenserver._last_limits = {"weekPct": 47.0}
             tokenserver._last_probed = 0.0
             tokenserver._limits_refreshing = False
-            with mock.patch.object(
+            with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                    mock.patch.object(
                     tokenserver, "_probe_limits", side_effect=slow_probe):
                 before = time.perf_counter()
                 limits = tokenserver.get_limits()
@@ -1630,7 +1605,8 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             tokenserver._last_limits = {"weekPct": 47.0}
             tokenserver._last_probed = 0.0
             tokenserver._limits_refreshing = False
-            with mock.patch.object(
+            with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                    mock.patch.object(
                     tokenserver, "_probe_limits", return_value=None):
                 self.assertEqual(tokenserver.get_limits(),
                                  {"weekPct": 47.0})
@@ -1807,12 +1783,9 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             self.assertIsNone(tokenserver._probe_limits_locked())
             final = tokenserver._probe_status
 
-        # Two upstream calls, and neither saw a half-built string.
-        self.assertEqual(seen, ["usage_http_200 + ok"] * 2)
-        self.assertEqual(
-            final,
-            "usage_request_failed: URLError; fallback_http_500"
-            " + no_mapped_headers")
+        # Only the read-only usage request runs; no message fallback.
+        self.assertEqual(seen, ["usage_http_200 + ok"])
+        self.assertEqual(final, "usage_request_failed: URLError")
 
     def test_a_crashing_cycle_publishes_the_crash_with_empty_evidence(self):
         with mock.patch.object(tokenserver, "_probe_status",
@@ -5633,6 +5606,86 @@ class GrokEndpointTests(unittest.TestCase):
         self.assertIn('/api/grok', data['endpoints'])
         self.assertEqual(data['grok'], {'enabled': True, 'source': 'bots',
                                         'stale': False, 'botCount': 1})
+
+class ReviewDefaultsTests(unittest.TestCase):
+    def test_parser_defaults_and_validation(self):
+        parser = tokenserver._build_arg_parser()
+        args = parser.parse_args([])
+        self.assertEqual(args.bind, "127.0.0.1")
+        self.assertFalse(args.claude_oauth_probe)
+        self.assertEqual(args.codex_limits_interval, 180)
+        args = parser.parse_args(["--bind", "0.0.0.0", "--allow-panel",
+                                  "192.168.1.42", "--codex-limits-interval", "120"])
+        self.assertEqual(args.allow_panel, ["192.168.1.42"])
+        self.assertEqual(args.bind, "0.0.0.0")
+        for options in (["--bind", "invalid"], ["--codex-limits-interval", "30"]):
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                parser.parse_args(options)
+
+    def test_probe_off_does_not_touch_credentials_or_network(self):
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", False), \
+                mock.patch.object(tokenserver, "_read_oauth_candidates") as read, \
+                mock.patch.object(tokenserver, "_probe_limits") as probe:
+            self.assertIsNone(tokenserver.get_limits())
+            read.assert_not_called()
+            probe.assert_not_called()
+
+    def test_client_filter_rejects_before_dispatch(self):
+        server = object.__new__(tokenserver.BoundedThreadingHTTPServer)
+        server.allowed_ips = frozenset([tokenserver.ipaddress.ip_address("192.168.1.42")])
+        server._worker_slots = threading.BoundedSemaphore(1)
+        with mock.patch.object(tokenserver.ThreadingHTTPServer, "process_request") as dispatch, \
+                mock.patch.object(server, "shutdown_request") as shutdown:
+            request = mock.Mock()
+            server.process_request(request, ("192.168.1.43", 123))
+            self.assertIn(b"403 Forbidden", request.sendall.call_args.args[0])
+            shutdown.assert_called_once()
+            dispatch.assert_not_called()
+            server.process_request(request, ("127.0.0.1", 123))
+            dispatch.assert_called_once()
+            server._worker_slots.release()
+            server.process_request(request, ("192.168.1.42", 123))
+            self.assertEqual(dispatch.call_count, 2)
+            server._worker_slots.release()
+            dispatch.reset_mock()
+            server.process_request(request, ("::ffff:192.168.1.42", 123))
+            dispatch.assert_called_once()
+            server._worker_slots.release()
+            dispatch.reset_mock()
+            server.process_request(request, ("::ffff:192.168.1.43", 123))
+            dispatch.assert_not_called()
+
+    def test_bridge_presence_and_missing_windows(self):
+        cache = mock.Mock()
+        cache.latest.return_value = None
+        window = {"fresh": True, "resets_at": 2000, "pct": 42, "at": 1000}
+        summary = {"windows": {"five_hour": window}}
+        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=summary), \
+                mock.patch.object(tokenserver, "_claude_statusline_status", "fresh"), \
+                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
+            result = tokenserver._merge_claude_statusline({}, cache, 1000)
+            self.assertEqual(result["sessionPct"], 42)
+            self.assertEqual(result["sessionSource"], "statusline")
+            self.assertTrue(tokenserver._claude_statusline_view["claudeCodeActive"])
+            self.assertFalse(tokenserver._claude_statusline_view["sessionMissing"])
+            self.assertTrue(tokenserver._claude_statusline_view["weekMissing"])
+        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=None), \
+                mock.patch.object(tokenserver, "_claude_statusline_status", "missing"), \
+                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
+            self.assertEqual(tokenserver._merge_claude_statusline({}, cache, 1000), {})
+            self.assertFalse(tokenserver._claude_statusline_view["claudeCodeActive"])
+            self.assertTrue(tokenserver._claude_statusline_view["sessionMissing"])
+            self.assertTrue(tokenserver._claude_statusline_view["weekMissing"])
+
+        stale = {"fresh": False, "resets_at": 2000, "pct": 42, "at": 1000}
+        stale_summary = {"windows": {"five_hour": stale, "seven_day": stale}}
+        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=stale_summary), \
+                mock.patch.object(tokenserver, "_claude_statusline_status", "stale"), \
+                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
+            tokenserver._merge_claude_statusline({}, cache, 1000)
+            self.assertFalse(tokenserver._claude_statusline_view["claudeCodeActive"])
+            self.assertFalse(tokenserver._claude_statusline_view["sessionMissing"])
+            self.assertFalse(tokenserver._claude_statusline_view["weekMissing"])
 
 
 if __name__ == "__main__":
