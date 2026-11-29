@@ -5622,6 +5622,16 @@ class ReviewDefaultsTests(unittest.TestCase):
             with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
                 parser.parse_args(options)
 
+    def test_panel_env_default_and_explicit_override(self):
+        with mock.patch.dict(os.environ, {"VIBEPULSE_PANEL_IP": "192.168.1.42"}):
+            parser = tokenserver._build_arg_parser()
+            self.assertEqual(parser.parse_args([]).allow_panel, ["192.168.1.42"])
+            self.assertEqual(parser.parse_args(["--allow-panel", "192.168.1.43"]).allow_panel,
+                             ["192.168.1.43"])
+        with mock.patch.dict(os.environ, {"VIBEPULSE_PANEL_IP": "invalid"}):
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                tokenserver._build_arg_parser().parse_args([])
+
     def test_probe_off_does_not_touch_credentials_or_network(self):
         with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", False), \
                 mock.patch.object(tokenserver, "_read_oauth_candidates") as read, \

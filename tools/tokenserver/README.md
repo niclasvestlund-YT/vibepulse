@@ -412,7 +412,8 @@ too -- `Path.home()` resolves -- but put a `Library` tree in the user
 profile that nothing else on the machine recognizes.
 
 Autostart is included via Task Scheduler. Run from the repo root in
-PowerShell:
+PowerShell, after setting `VIBEPULSE_PANEL_IP` to the panel IPv4 as described
+under [Listening address and panel access](#listening-address-and-panel-access):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1
@@ -619,7 +620,9 @@ Windows LAN IP: `ipconfig`; reserve the chosen IPv4 address in the router.
 
 ## Autostart via launchd
 
-Install from the intended clean, durable checkout with the path-safe helper:
+Set `VIBEPULSE_PANEL_IP` to the panel IPv4 as described under
+[Listening address and panel access](#listening-address-and-panel-access), then
+install from the intended clean, durable checkout with the path-safe helper:
 
 ```sh
 python3 tools/vibepulse_macos_service.py validate
@@ -640,6 +643,7 @@ Manual installation remains available for unusual layouts:
 
 ```sh
 cp se.torget.tokenserver.plist ~/Library/LaunchAgents/
+# Edit the copied plist: replace PANEL_IPV4_REQUIRED with the panel IPv4.
 plutil -lint ~/Library/LaunchAgents/se.torget.tokenserver.plist
 launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/se.torget.tokenserver.plist 2>/dev/null || true
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/se.torget.tokenserver.plist
@@ -714,12 +718,26 @@ python3 tools/tokenserver/smoke.py
 
 ### Listening address and panel access
 
-The service binds to `127.0.0.1` by default. Local hooks continue to work,
-but a panel cannot reach this address and LAN discovery is disabled. To
-serve a panel, start the service with `--bind 0.0.0.0 --allow-panel
-192.168.1.42`, substituting the panel's IPv4 address. Repeat `--allow-panel`
-for additional panels. Loopback is always allowed; other clients receive 403.
-Use a trusted LAN and do not expose the service to the internet.
+A manual `python3 tokenserver.py` with no flags or environment settings binds
+only to `127.0.0.1`. To serve a panel, supply its actual single IPv4 address
+as `VIBEPULSE_PANEL_IP` and install or reinstall the autostart service:
+
+- macOS: `export VIBEPULSE_PANEL_IP=<panel IPv4>`, then run
+  `python3 tools/vibepulse_macos_service.py install`; alternatively pass
+  `--panel-ip <panel IPv4>` to that installer.
+- Windows PowerShell: `$env:VIBEPULSE_PANEL_IP = "<panel IPv4>"`, then run
+  `tools/tokenserver/install-windows-task.ps1`; alternatively pass
+  `-PanelIp <panel IPv4>` to the installer.
+- For a manual launchd copy, replace `PANEL_IPV4_REQUIRED` after
+  `--allow-panel` in the copied plist, then run `bootout` and `bootstrap` as
+  shown above; `kickstart` alone does not reload the plist.
+
+The installers reload or restart their service. The autostart commands bind to
+`0.0.0.0` and allow the specified panel; loopback is always allowed and other
+clients receive 403. For a manual LAN launch, pass `--bind 0.0.0.0` and either
+set the environment variable or pass `--allow-panel <panel IPv4>` (repeat the
+flag for additional panels). Use a trusted LAN and do not expose the service
+to the internet.
 
 Codex quota reads run every 180 seconds by default. Set
 `--codex-limits-interval` to 120–300 seconds if needed. The existing

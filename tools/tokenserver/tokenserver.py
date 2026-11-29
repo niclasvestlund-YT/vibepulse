@@ -3679,12 +3679,24 @@ def _codex_interval(value):
     return seconds
 
 
+class _TokenserverParser(argparse.ArgumentParser):
+    def parse_known_args(self, args=None, namespace=None):
+        parsed, remaining = super().parse_known_args(args, namespace)
+        if parsed.allow_panel is None:
+            panel = os.environ.get("VIBEPULSE_PANEL_IP")
+            try:
+                parsed.allow_panel = [_ipv4_address(panel)] if panel else []
+            except argparse.ArgumentTypeError as exc:
+                self.error(f"VIBEPULSE_PANEL_IP: {exc}")
+        return parsed, remaining
+
+
 def _build_arg_parser():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = _TokenserverParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=8737)
     ap.add_argument("--bind", type=_ipv4_address, default="127.0.0.1",
                     help="IPv4 address to bind (default: loopback)")
-    ap.add_argument("--allow-panel", type=_ipv4_address, action="append", default=[],
+    ap.add_argument("--allow-panel", type=_ipv4_address, action="append", default=None,
                     help="allowed panel IPv4 address; repeat for multiple panels")
     ap.add_argument("--claude-oauth-probe", action="store_true",
                     help="opt in to the read-only Claude OAuth usage probe")

@@ -8,6 +8,7 @@ Run in PowerShell from the repo root:
   powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1 `
       -PublishUrl "https://<your-mailbox>/u/<secret>"
 
+  # Set VIBEPULSE_PANEL_IP first, or pass -PanelIp <panel IPv4>.
   # without a relay (LAN serving only):
   powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1
 
@@ -42,6 +43,7 @@ Design choices, in line with the rest of the repo:
   itself, just like the launchd plist.
 #>
 param(
+    [string]$PanelIp = $env:VIBEPULSE_PANEL_IP,
     [string]$PublishUrl = "",
     [string]$PublishName = "",
     [string]$GithubRepo = "",
@@ -183,6 +185,18 @@ if ($Uninstall) {
     exit 0
 }
 
+if ($PanelIp) {
+    $ParsedPanelIp = $null
+    if ($PanelIp -notmatch '^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$' -or
+            -not [System.Net.IPAddress]::TryParse($PanelIp, [ref]$ParsedPanelIp) -or
+            $ParsedPanelIp.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
+            $ParsedPanelIp.ToString() -ne $PanelIp) {
+        throw "-PanelIp must be a valid IPv4 address"
+    }
+} elseif (-not $ValidateOnly) {
+    throw "Set VIBEPULSE_PANEL_IP or pass -PanelIp with the panel IPv4 address"
+}
+
 # The repo root is two steps up from this script -- the task must survive
 # being registered from any directory whatsoever.
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -205,6 +219,7 @@ $WatchdogTrigger = New-ScheduledTaskTrigger -Once `
 
 $RunnerArgs = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass" +
     " -File `"$Runner`" -Python `"$PythonConsole`" -Server `"$Server`""
+if ($PanelIp) { $RunnerArgs += " -PanelIp `"$PanelIp`"" }
 if ($CodexBinDir) {
     $RunnerArgs += " -CodexBinDir `"$CodexBinDir`""
 }
@@ -276,7 +291,7 @@ Start-ScheduledTask -TaskName $TaskName
 
 Write-Host "Task '$TaskName' registered and started."
 Write-Host "  server:  $Server"
-if ($PublishUrl) { Write-Host "  relay:   $PublishUrl" }
+if ($PublishUrl) { Write-Host "  relay:   configured" }
 if ($GithubRepo) { Write-Host "  GitHub:  configured" }
 if ($ClaudePlanCostUsd -or $CodexPlanCostUsd) {
     Write-Host "  plans:   configured"
