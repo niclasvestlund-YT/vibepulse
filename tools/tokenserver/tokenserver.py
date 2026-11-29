@@ -1439,6 +1439,9 @@ def _probe_view():
     with _limits_lock:
         status = _probe_status
         credential = dict(_claude_credential)
+        if not _claude_oauth_probe_enabled:
+            status = "disabled"
+            credential = {"status": "not_required"}
         headers = list(_probe_headers)
         unknown = list(_probe_unknown_buckets)
         streak = _probe_failure_streak

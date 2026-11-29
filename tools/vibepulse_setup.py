@@ -1767,6 +1767,15 @@ def _doctor_claude_quota(payload: dict, stdout) -> bool:
     """Report the safe credential/probe guard published by tokenserver."""
     credential = payload.get("claudeCredential")
     probe = payload.get("claudeProbe")
+    if probe == "disabled":
+        statusline = payload.get("claudeStatusline")
+        if isinstance(statusline, dict) and statusline.get("status") == "fresh":
+            print("PASS Claude quota: fresh statusLine sample", file=stdout)
+            return True
+        print("WAIT Claude quota: install the statusLine bridge with "
+              "`vibepulse_setup.py statusline install` and start a Claude "
+              "Code turn to provide a fresh sample", file=stdout)
+        return False
     if not isinstance(credential, dict):
         print("FIX Claude quota credential: diagnostics are too old; "
               "restart the VibePulse tokenserver", file=stdout)

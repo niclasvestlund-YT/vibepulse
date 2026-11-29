@@ -1350,7 +1350,8 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
         tokenserver._PROBE_STATE_PATH.write_text(
             json.dumps({"cooldown_until": time.time() + 3600}),
             encoding="utf-8")
-        with mock.patch.object(tokenserver, "_probe_state_loaded", False), \
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                mock.patch.object(tokenserver, "_probe_state_loaded", False), \
                 mock.patch.object(tokenserver, "_probe_cooldown_until", 0.0), \
                 mock.patch.object(tokenserver, "_read_oauth_candidates",
                                   return_value=[("fresh-token", None)]), \
@@ -1379,7 +1380,8 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             seen.append(tokenserver._probe_status)
             real_note(refreshed)
 
-        with mock.patch.object(tokenserver, "_probe_state_loaded", False), \
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                mock.patch.object(tokenserver, "_probe_state_loaded", False), \
                 mock.patch.object(tokenserver, "_probe_cooldown_until", 0.0), \
                 mock.patch.object(tokenserver, "_probe_status", "not_run"), \
                 mock.patch.object(tokenserver, "_probe_failure_streak", 0), \
@@ -1890,7 +1892,8 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             real_publish(outcome, refreshed)
 
         real_publish = tokenserver._publish_probe_outcome
-        with mock.patch.object(tokenserver, "_probe_cooldown_until", 0.0), \
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                mock.patch.object(tokenserver, "_probe_cooldown_until", 0.0), \
                 mock.patch.object(tokenserver, "_probe_status", "not_run"), \
                 mock.patch.object(tokenserver, "_probe_failure_streak", 0), \
                 mock.patch.object(tokenserver, "_last_probed", 0.0), \
@@ -1916,8 +1919,22 @@ class ClaudeLimitHeaderTests(unittest.TestCase):
             # The persisted value is the published one.
             saved.assert_called_once_with(tokenserver._probe_cooldown_until)
 
+    def test_probe_view_reports_disabled_and_enabled_states(self):
+        with mock.patch.object(tokenserver, "_probe_status", "not_run"), \
+                mock.patch.object(tokenserver, "_claude_credential",
+                                  {"status": "ready", "expiresInMin": 9}):
+            with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", False):
+                view = tokenserver._probe_view()
+                self.assertEqual(view["claudeProbe"], "disabled")
+                self.assertEqual(view["claudeCredential"], {"status": "not_required"})
+            with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True):
+                view = tokenserver._probe_view()
+                self.assertEqual(view["claudeProbe"], "not_run")
+                self.assertEqual(view["claudeCredential"]["status"], "ready")
+
     def test_probe_view_copies_every_correlated_field_under_one_lock(self):
-        with mock.patch.object(tokenserver, "_probe_status",
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                mock.patch.object(tokenserver, "_probe_status",
                                "usage_http_401"), \
                 mock.patch.object(tokenserver, "_probe_failure_streak", 1), \
                 mock.patch.object(tokenserver, "_last_probed", 0.0), \
@@ -3383,7 +3400,8 @@ class HandlerPrivacyTests(unittest.TestCase):
 
     def test_root_diagnostics_contain_names_but_no_header_values_or_body(self):
         handler = self._handler("/")
-        with mock.patch.object(tokenserver, "_probe_status", "http_401"), \
+        with mock.patch.object(tokenserver, "_claude_oauth_probe_enabled", True), \
+                mock.patch.object(tokenserver, "_probe_status", "http_401"), \
                 mock.patch.object(tokenserver, "_claude_plan_usage_status",
                                   "fresh_applied"), \
                 mock.patch.object(tokenserver, "_claude_credential", {
