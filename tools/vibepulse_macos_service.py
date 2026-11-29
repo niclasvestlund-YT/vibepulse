@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import os
 from pathlib import Path
 import plistlib
@@ -70,6 +71,37 @@ def _read_owned_plist(path: Path):
     if not isinstance(value, dict) or value.get("Label") != LABEL:
         raise ServiceConfigError("installed LaunchAgent is not owned by VibePulse")
     return value
+
+
+def _network_options(extras, panel_ip):
+    remaining = []
+    preserved = []
+    iterator = iter(extras)
+    for item in iterator:
+        key, sep, value = item.partition("=")
+        if key in ("--bind", "--allow-panel"):
+            value = value if sep else next(iterator, "")
+            if key == "--allow-panel":
+                try:
+                    preserved.append(str(ipaddress.IPv4Address(value)))
+                except ipaddress.AddressValueError:
+                    pass
+        else:
+            remaining.append(item)
+    replacement = panel_ip or os.environ.get("VIBEPULSE_PANEL_IP")
+    if replacement:
+        try:
+            selected = [str(ipaddress.IPv4Address(replacement))]
+        except ipaddress.AddressValueError as exc:
+            raise ServiceConfigError("panel IP must be a valid IPv4 address") from exc
+    else:
+        selected = preserved
+    if not selected:
+        raise ServiceConfigError("set VIBEPULSE_PANEL_IP or pass --panel-ip with the panel IPv4 address")
+    options = ["--bind", "0.0.0.0"]
+    for address in selected:
+        options.extend(["--allow-panel", address])
+    return [*options, *remaining]
 
 
 def build_plist(repo_root: Path, python: Path, home: Path, *,
@@ -159,12 +191,12 @@ def _bootstrap(domain: str, plist_path: Path, *, run, sleep):
 
 
 def install(*, repo_root: Path, python: Path, plist_path: Path, home: Path,
-            validate_only=False, run=subprocess.run, sleep=time.sleep):
+            validate_only=False, run=subprocess.run, sleep=time.sleep, panel_ip=None):
     previous_payload = (_read_owned_plist(plist_path)
                         if plist_path.exists() else None)
     extras, environment = _read_preserved(plist_path)
     payload = build_plist(
-        repo_root, python, home, extra_arguments=extras,
+        repo_root, python, home, extra_arguments=_network_options(extras, panel_ip),
         environment=environment)
     if not _python_supported(Path(payload["ProgramArguments"][0]), run=run):
         raise ServiceConfigError("Python 3.11 or newer is required")
@@ -206,6 +238,7 @@ def main(argv=None):
                         default=Path(__file__).resolve().parents[1])
     parser.add_argument("--python", type=Path)
     parser.add_argument("--plist", type=Path)
+    parser.add_argument("--panel-ip", help="panel IPv4 (defaults to VIBEPULSE_PANEL_IP)")
     args = parser.parse_args(argv)
     home = Path.home()
     python = args.python or args.repo_root / ".venv" / "bin" / "python"
@@ -213,7 +246,7 @@ def main(argv=None):
     try:
         install(repo_root=args.repo_root, python=python,
                 plist_path=plist_path, home=home,
-                validate_only=args.command == "validate")
+                validate_only=args.command == "validate", panel_ip=args.panel_ip)
     except (OSError, ServiceConfigError) as exc:
         print(f"FIX VibePulse LaunchAgent: {exc}")
         return 1

@@ -172,7 +172,9 @@ _claude_plan_usage_status = "not_checked"
 _claude_statusline_status = "not_checked"
 _claude_statusline_logged = None
 _claude_statusline_view = {"status": "not_checked", "ageS": None,
-                           "claudeCodeVersion": None}
+                           "claudeCodeVersion": None,
+                           "claudeCodeActive": False,
+                           "sessionMissing": True, "weekMissing": True}
 _claude_statusline_bridged = False
 _claude_statusline_lock = threading.Lock()
 # Tests point this at a file that does not exist so a bridge installed on
@@ -305,7 +307,10 @@ def _read_claude_statusline(path=None, now_ts=None):
         view = {"status": status,
                 "ageS": summary["ageS"] if summary else None,
                 "claudeCodeVersion":
-                    summary["claudeCodeVersion"] if summary else None}
+                    summary["claudeCodeVersion"] if summary else None,
+                "claudeCodeActive": status == "fresh",
+                "sessionMissing": "five_hour" not in (summary["windows"] if summary else {}),
+                "weekMissing": "seven_day" not in (summary["windows"] if summary else {})}
         _claude_statusline_status = status
         _claude_statusline_view = view
         if status != _claude_statusline_logged:
@@ -353,7 +358,7 @@ def _covers(window, probe_valid, probe_reset, probe_pct) -> bool:
     return window["pct"] >= probe_pct
 
 
-def _merge_claude_statusline(claude, quota_cache, now_ts, path=None):
+def _merge_claude_statusline(claude, quota_cache, now_ts, path=None, flags=None):
     """Let the statusLine sample stand in for -- or ahead of -- the OAuth
     probe's session and general week figures.
 
@@ -374,6 +379,13 @@ def _merge_claude_statusline(claude, quota_cache, now_ts, path=None):
     """
     global _claude_statusline_bridged
     summary = _read_claude_statusline(path=path, now_ts=now_ts)
+    windows = summary["windows"] if summary else {}
+    if flags is not None:
+        flags.update({
+            "claudeCodeActive": bool(summary and summary["status"] == "fresh"),
+            "sessionMissing": "five_hour" not in windows,
+            "weekMissing": "seven_day" not in windows,
+        })
     if summary is None:
         _claude_statusline_bridged = False
         return claude
@@ -934,55 +946,6 @@ _claude_credential = {"status": "unknown"}
 _dead_tokens = {}
 
 
-_CLAUDE_DESKTOP_PROCESS = re.compile(
-    r"^/Users/[^/\s]+/Library/Application Support/Claude/claude-code/"
-    r"[^/\s]+/claude\.app/Contents/MacOS/claude(?:\s|$)"
-)
-_CLAUDE_PROCESS_TOKEN = re.compile(
-    r"(?:^|\s)CLAUDE_CODE_OAUTH_TOKEN=([^\s]+)"
-)
-
-
-def _read_process_oauth_token():
-    """Return Claude Desktop's injected child token without logging it.
-
-    Claude Desktop refreshes OAuth itself and injects the current token into
-    its bundled Claude Code process. The older keychain record can therefore
-    be expired even while Claude Code is actively working. Only PIDs matching
-    Claude Desktop's bundled binary are inspected; unrelated process
-    environments are deliberately ignored.
-    """
-    try:
-        pid_output = subprocess.run(
-            [
-                "pgrep", "-f",
-                "/Library/Application Support/Claude/claude-code/.*"
-                "/claude.app/Contents/MacOS/claude",
-            ],
-            capture_output=True, text=True, timeout=5,
-        ).stdout
-    except Exception:
-        return None
-
-    for raw_pid in pid_output.splitlines():
-        pid = raw_pid.strip()
-        if not pid.isdigit():
-            continue
-        try:
-            command = subprocess.run(
-                ["ps", "eww", "-p", pid, "-o", "command="],
-                capture_output=True, text=True, timeout=5,
-            ).stdout.strip()
-        except Exception:
-            continue
-        if not _CLAUDE_DESKTOP_PROCESS.match(command):
-            continue
-        match = _CLAUDE_PROCESS_TOKEN.search(command)
-        if match:
-            return match.group(1)
-    return None
-
-
 def _note_keychain_reason(reason):
     """Publish the keychain outcome; one log line per change (OBS-04)."""
     global _keychain_reason, _keychain_reason_logged
@@ -1072,34 +1035,12 @@ def _read_credentials_file_oauth():
 
 
 def _read_oauth_candidates():
-    """Distinct token candidates as ``[(token, expires_at_ms), ...]``.
-
-    Which sources exist is a property of the platform. On Windows there is
-    no keychain and no bundled Claude Desktop process to read an injected
-    token from, so the credential file ``/login`` writes is the only source
-    — asking ``pgrep``/``security`` there would only spawn doomed processes
-    every probe cycle.
-
-    On macOS both sources are live. Claude Desktop's injected process token
-    is listed first (Desktop refreshes OAuth itself while the keychain
-    record can lag), but ``ps eww`` shows the environment as of process
-    launch: a Desktop child that outlives its token keeps serving the
-    frozen, expired value even after a fresh ``/login`` has updated the
-    keychain. Neither source is reliably the freshest, so the probe must try
-    them in order rather than trust the first.
-    """
+    """Read the platform's Claude Code credential store when opted in."""
     if _IS_WINDOWS:
-        file_token, expires_at = _read_credentials_file_oauth()
-        return [(file_token, expires_at)] if file_token else []
-
-    candidates = []
-    process_token = _read_process_oauth_token()
-    if process_token:
-        candidates.append((process_token, None))
-    keychain_token, expires_at = _read_keychain_oauth()
-    if keychain_token and keychain_token != process_token:
-        candidates.append((keychain_token, expires_at))
-    return candidates
+        token, expires_at = _read_credentials_file_oauth()
+    else:
+        token, expires_at = _read_keychain_oauth()
+    return [(token, expires_at)] if token else []
 
 
 def _oauth_credential_snapshot(candidates, now_s=None):
@@ -1498,6 +1439,9 @@ def _probe_view():
     with _limits_lock:
         status = _probe_status
         credential = dict(_claude_credential)
+        if not _claude_oauth_probe_enabled:
+            status = "disabled"
+            credential = {"status": "not_required"}
         headers = list(_probe_headers)
         unknown = list(_probe_unknown_buckets)
         streak = _probe_failure_streak
@@ -1578,7 +1522,6 @@ def _probe_cycle(outcome):
                                       reason=_keychain_reason)
         return None
 
-    token = None
     for candidate, expires_at in candidates:
         if candidate in _dead_tokens:
             # The value is already rejected by the API -- wait for a new one
@@ -1632,11 +1575,9 @@ def _probe_cycle(outcome):
                 while len(_dead_tokens) > 8:
                     _dead_tokens.pop(next(iter(_dead_tokens)))
                 continue
-            token = candidate
             break
         except Exception as error:
             outcome.status = f"usage_request_failed: {type(error).__name__}"
-            token = candidate
             break
         else:
             found = _parse_usage_limits(usage, time.time())
@@ -1648,67 +1589,9 @@ def _probe_cycle(outcome):
                 outcome.status = "usage_http_200 + ok"
                 return found
             outcome.status = "usage_http_200 + no_mapped_limits"
-            token = candidate
             break
 
-    if token is None:
-        # Every source rejected or expired -- the header probe with the
-        # same tokens would be the same answer at a higher cost.
-        return None
-
-    body = json.dumps({
-        "model": "claude-haiku-4-5",  # the cheapest probe; the headers are the same
-        "max_tokens": 0,              # prefill without output -- effectively free
-        "messages": [{"role": "user", "content": "ping"}],
-    }).encode()
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-            "anthropic-version": "2023-06-01",
-            "anthropic-beta": "oauth-2025-04-20",
-        },
-    )
-    # The header probe must never overwrite the usage outcome -- that is how
-    # a mapping bug was masked as "http_401" for a whole evening.
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            headers = dict(resp.headers)
-    except urllib.error.HTTPError as e:
-        outcome.status += f"; fallback_http_{e.code}"
-        headers = dict(e.headers) if e.headers else {}
-    except Exception as e:
-        outcome.status += f"; fallback_failed: {type(e).__name__}"
-        return None
-    else:
-        outcome.status += "; fallback_http_200"
-
-    now_ts = time.time()
-    # Diagnostics at the first probe: the header names come from
-    # Clawdmeter's description, not from our own observation -- the log is
-    # the answer key if they differ.
-    global _headers_logged
-    if not _headers_logged:
-        _headers_logged = True
-        for name in sorted(headers):
-            if "ratelimit" in name.lower():
-                log.info("ratelimit-header: %s", name)
-    # Three windows, the same as Claude's own usage panel: 5-hour, the week
-    # (all models) and the week for the heaviest model (Fable/Opus). The
-    # window name in the header varies ("5h", "7d", "7d_opus", ...) -- map
-    # on content, not on the exact name.
-    found = _parse_limit_headers(headers, now_ts)
-
-    outcome.headers = sorted(
-        n for n in headers if "ratelimit" in n.lower())
-    outcome.unknown_buckets = found.pop("unknownBuckets", [])
-    if not found:
-        outcome.status += " + no_mapped_headers"
-        return None
-    outcome.status += " + ok"
-    return found
+    return None
 
 
 def _probe_interval_s():
@@ -1772,8 +1655,13 @@ def _refresh_limits():
         _limits_refreshing = False
 
 
+_claude_oauth_probe_enabled = False
+
+
 def get_limits():
     global _limits_refreshing
+    if not _claude_oauth_probe_enabled:
+        return None
     with _limits_lock:
         if ((_last_probed == 0.0 or
              time.monotonic() - _last_probed > _probe_interval_s()) and
@@ -1802,7 +1690,9 @@ def get_limits():
 # different profile than the month value -- on a Codex-only machine with
 # its own CODEX_HOME the port never opened.
 CODEX_SESSIONS = codex_usage.default_sessions_dir()
-CODEX_LIMITS_EVERY_S = 30
+# A one-shot app-server read is sufficient; three minutes avoids frequent
+# process starts without adding a supervised long-lived background process.
+CODEX_LIMITS_EVERY_S = 180
 CODEX_APP_SERVER_TIMEOUT_S = 15
 CODEX_LIMIT_SCAN_BYTES = 1024 * 1024
 CODEX_WEEK_MINUTES = 10080
@@ -2701,10 +2591,13 @@ def get_snapshot(projects_dir: Path, history=None, now_ts=None,
     current_ts = time.time() if now_ts is None else now_ts
     usage_history = _get_usage_history() if history is None else history
     cache = _get_quota_cache() if quota_cache is None else quota_cache
+    statusline_flags = {}
     claude = _merge_claude_plan_usage(
-        _merge_claude_statusline(get_limits() or {}, cache, current_ts),
+        _merge_claude_statusline(get_limits() or {}, cache, current_ts,
+                                 flags=statusline_flags),
         cache, current_ts)
     codex = _read_codex_limits()
+    result.update(statusline_flags)
 
     session_pct = claude.get("sessionPct")
     session_reset_at = claude.get("sessionResetAt")
@@ -2910,14 +2803,30 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
     block_on_close = False
 
     def __init__(self, server_address, handler, *,
-                 max_workers=HTTP_MAX_WORKERS):
+                 max_workers=HTTP_MAX_WORKERS, allowed_ips=()):
         if type(max_workers) is not int or max_workers < 1:
             raise ValueError("max_workers must be a positive integer")
+        self.allowed_ips = frozenset(ipaddress.ip_address(ip) for ip in allowed_ips)
         self.max_workers = max_workers
         self._worker_slots = threading.BoundedSemaphore(max_workers)
         super().__init__(server_address, handler)
 
     def process_request(self, request, client_address):
+        try:
+            client_ip = ipaddress.ip_address(client_address[0])
+            mapped = getattr(client_ip, "ipv4_mapped", None)
+            if mapped is not None:
+                client_ip = mapped
+            allowed = client_ip.is_loopback or client_ip in self.allowed_ips
+        except ValueError:
+            allowed = False
+        if not allowed:
+            try:
+                request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
         if not self._worker_slots.acquire(blocking=False):
             self._reject_busy(request)
             self.shutdown_request(request)
@@ -3761,9 +3670,46 @@ class Handler(BaseHTTPRequestHandler):
         log.warning("http %s: %s", self.address_string(), fmt % args)
 
 
+def _ipv4_address(value):
+    try:
+        return str(ipaddress.IPv4Address(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected an IPv4 address") from exc
+
+
+def _codex_interval(value):
+    try:
+        seconds = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected seconds between 120 and 300") from exc
+    if not 120 <= seconds <= 300:
+        raise argparse.ArgumentTypeError("expected seconds between 120 and 300")
+    return seconds
+
+
+class _TokenserverParser(argparse.ArgumentParser):
+    def parse_known_args(self, args=None, namespace=None):
+        parsed, remaining = super().parse_known_args(args, namespace)
+        if parsed.allow_panel is None:
+            panel = os.environ.get("VIBEPULSE_PANEL_IP")
+            try:
+                parsed.allow_panel = [_ipv4_address(panel)] if panel else []
+            except argparse.ArgumentTypeError as exc:
+                self.error(f"VIBEPULSE_PANEL_IP: {exc}")
+        return parsed, remaining
+
+
 def _build_arg_parser():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = _TokenserverParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=8737)
+    ap.add_argument("--bind", type=_ipv4_address, default="127.0.0.1",
+                    help="IPv4 address to bind (default: loopback)")
+    ap.add_argument("--allow-panel", type=_ipv4_address, action="append", default=None,
+                    help="allowed panel IPv4 address; repeat for multiple panels")
+    ap.add_argument("--claude-oauth-probe", action="store_true",
+                    help="opt in to the read-only Claude OAuth usage probe")
+    ap.add_argument("--codex-limits-interval", type=_codex_interval, default=180,
+                    help="Codex quota polling interval in seconds (120–300)")
     ap.add_argument("--dir", default=os.path.expanduser("~/.claude/projects"))
     ap.add_argument(
         "--claude-plan", choices=["pro", "max5x", "max20x"], default=None,
@@ -4203,6 +4149,9 @@ def _read_github_token():
 def main():
     ap = _build_arg_parser()
     args = ap.parse_args()
+    global _claude_oauth_probe_enabled, CODEX_LIMITS_EVERY_S
+    _claude_oauth_probe_enabled = args.claude_oauth_probe
+    CODEX_LIMITS_EVERY_S = args.codex_limits_interval
 
     logging.basicConfig(
         stream=sys.stderr,
@@ -4465,13 +4414,15 @@ def main():
     srv = None
     discovery = DiscoveryAdvertiser(log)
     try:
-        srv = BoundedThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-        discovery.start(args.port)
+        srv = BoundedThreadingHTTPServer((args.bind, args.port), Handler,
+                                         allowed_ips=args.allow_panel)
+        if not ipaddress.ip_address(args.bind).is_loopback:
+            discovery.start(args.port)
         Handler.discovery_status = discovery.status
         Handler.discovery_reason = discovery.reason
-        log.info("serving http://0.0.0.0:%d/api/tokens, "
+        log.info("serving http://%s:%d/api/tokens, "
                  "/api/agent-status, /api/max-tracker and /api/github "
-                 "(LAN — do not expose it outward)", args.port)
+                 "(LAN — do not expose it outward)", args.bind, args.port)
         srv.serve_forever()
     except KeyboardInterrupt:
         pass

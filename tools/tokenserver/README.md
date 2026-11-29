@@ -111,24 +111,14 @@ seconds. Pure Python 3 stdlib -- nothing to install. Three sources:
 
 1. **The volume** -- `~/.claude/projects/**/*.jsonl` is scanned
    incrementally: today's/this month's tokens, burn rate, sessions.
-2. **Claude's ceilings** (the Clawdmeter pattern) -- the service reads Claude
-   Desktop's active, injected OAuth token or Claude Code's keychain fallback
-   (on Windows instead `%USERPROFILE%\.claude\.credentials.json`, the same
-   record -- see [Windows](#windows) below) and makes a minimal API request
-   (`max_tokens: 0` -- prefill without output, effectively free) every 240
-   seconds. The usage panel's three windows -- 5-hour, the week and the week
-   for the heaviest model (Fable/Opus) -- come primarily from the usage
-   endpoint (`usage_http_200 + ok`). The rate-limit headers are the
-   FALLBACK, which logs `ratelimit-header:` when the primary path gave
-   nothing mappable; seeing that line in a normal boot is a symptom, not a
-   healthy start (OBS-23).
-   The token never leaves the computer -- the screen only gets percentages.
-   If the token copies the tokenserver can read have expired while the
-   official Claude Desktop client is still working, its content-free
-   `plan-usage-history.json` is used passively for the general week. The
-   file must be at most 20 minutes old and an earlier authenticated cache
-   entry must still carry the pool's valid reset. The model week is never
-   guessed and therefore stays stale until the OAuth probe recovers.
+2. **Claude's ceilings** -- the Claude Code statusLine bridge supplies the
+   5-hour and general week windows when Claude Code is active. Install it as
+   described below. Missing windows stay absent; `claudeCodeActive` is true
+   only while the bridge sample is fresh, and `sessionMissing` /
+   `weekMissing` are true when that sample has no 5-hour or week window.
+   The optional `--claude-oauth-probe` enables a read-only usage API probe
+   using the local Claude Code credential store. It is off by default and
+   can also supply a model-specific week. No message is sent to Claude.
 3. **Codex's ceilings** -- the service asks Codex's local, read-only app
    server via `account/rateLimits/read`, i.e. the same current snapshot the
    Codex panel shows. If the app server is missing a passive fallback is
@@ -355,8 +345,7 @@ The data comes from two independent channels in
   reconstructed after the fact, so historical Claude days only get activity
   and a volume level, never a percentage.
 - **Live observation**: the same places that already publish a fresh,
-  non-cached, non-`stale` percentage to `/api/tokens` (the Claude probe
-  every 240 seconds, the Codex read via the app server or the rollout
+  non-cached, non-`stale` percentage to `/api/tokens` (the Claude statusLine and optional probe, the Codex read via the app server or the rollout
   fallback, and the existing day-volume tally) also feed the day's peak
   here -- never a `*Stale: true` value from the quota cache. The session
   window (5 h, 300 min) and the general week window (10 080 min) are kept
@@ -378,25 +367,16 @@ merged save instead of one record at a time.
 curl http://127.0.0.1:8738/api/max-tracker
 ```
 
-When Claude Desktop is running its fresh process token is used without a
-dialog. With standalone Claude Code the first run may ask macOS for keychain
-access ("security wants to use ... Claude Code-credentials") -- choose
-"Always Allow" so the service can probe without asking again. The exact
-`anthropic-ratelimit-*` header names are logged once (`ratelimit-header:`)
-the first time the header fallback runs -- not on a healthy server, whose
-usage endpoint answers with a body instead. `GET /` lists the same names
-as `ratelimitHeaders` whenever that fallback has run, and the header
-mapping's answer key is the parser test fixtures in `test_tokenserver.py`.
+When the OAuth probe is enabled, macOS may ask for keychain access.
+The default statusLine-only mode does not read the keychain.
 
 ### Windows
 
 Claude Code has no keychain integration on Windows: `claude login` instead
 writes exactly the same `{"claudeAiOauth": {...}}` record to an ordinary
 file, `%USERPROFILE%\.claude\.credentials.json`. Run the service on Windows
-and it reads that file -- no dialog, no configuration, the same trust
-boundary as the keychain read on the Mac. The keychain and Claude Desktop's
-process token are not consulted at all there; `security` and `pgrep` do not
-exist anyway.
+and the opt-in probe reads that file, with the same trust boundary as
+the keychain read on the Mac. Process environments are never inspected.
 
 The probe lock -- the machine-wide single-probe guarantee that keeps the 429
 penalty box away -- remains on Windows: `fcntl` is missing there, so the
@@ -432,7 +412,8 @@ too -- `Path.home()` resolves -- but put a `Library` tree in the user
 profile that nothing else on the machine recognizes.
 
 Autostart is included via Task Scheduler. Run from the repo root in
-PowerShell:
+PowerShell, after setting `VIBEPULSE_PANEL_IP` to the panel IPv4 as described
+under [Listening address and panel access](#listening-address-and-panel-access):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1
@@ -553,11 +534,11 @@ the corresponding stale is always `false`.
 
 ## Claude Code statusLine bridge
 
-`statusline_bridge.py` is a second, passive source for the Claude session
+`statusline_bridge.py` is the primary, passive source for the Claude session
 and general week: Claude Code runs the `statusLine` command from
 `settings.json` on every assistant message and pipes it a JSON document
 whose `rate_limits.five_hour` / `seven_day` carry the same percentages and
-resets the OAuth probe fetches. `python3 tools/vibepulse_setup.py statusline
+resets reported by Claude Code. `python3 tools/vibepulse_setup.py statusline
 install --yes-single-account` points that command at a generated launcher
 in the state directory; the bridge keeps only those two windows and the
 Claude Code version in `claude-statusline-quota.json`, then runs the status
@@ -616,7 +597,7 @@ service:
 python3 -m pip install -r requirements-discovery.txt
 ```
 
-The service then advertises `_vibepulse._tcp.local` without quotas, project
+When bound to a LAN address, the service advertises `_vibepulse._tcp.local` without quotas, project
 data or secrets. Current firmware caches a healthy Mac/PC and only switches
 after a bounded failure. Without the package the same stdlib service starts
 and uses the compiled-in fallback address exactly as before.
@@ -639,7 +620,9 @@ Windows LAN IP: `ipconfig`; reserve the chosen IPv4 address in the router.
 
 ## Autostart via launchd
 
-Install from the intended clean, durable checkout with the path-safe helper:
+Set `VIBEPULSE_PANEL_IP` to the panel IPv4 as described under
+[Listening address and panel access](#listening-address-and-panel-access), then
+install from the intended clean, durable checkout with the path-safe helper:
 
 ```sh
 python3 tools/vibepulse_macos_service.py validate
@@ -660,6 +643,7 @@ Manual installation remains available for unusual layouts:
 
 ```sh
 cp se.torget.tokenserver.plist ~/Library/LaunchAgents/
+# Edit the copied plist: replace PANEL_IPV4_REQUIRED with the panel IPv4.
 plutil -lint ~/Library/LaunchAgents/se.torget.tokenserver.plist
 launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/se.torget.tokenserver.plist 2>/dev/null || true
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/se.torget.tokenserver.plist
@@ -724,11 +708,38 @@ python3 tools/tokenserver/smoke.py
   apart from named model quotas such as Spark. Rollout logs are only a
   fallback; a passed `resets_at` or a fallback scan without a general
   observation counts as a source failure and follows the stale contract
-  above. The Claude probe costs one empty request every 240 seconds --
-  negligible against the windows it measures.
+  above. The optional Claude OAuth probe uses the read-only usage endpoint.
 - If the computer is off the screen keeps the last valid figures and marks
   them `CACHED` after two minutes -- they never pretend to be fresh
   (`components/app_tokens/app.c` only sets the stale flag, `usage_screen.c`
   swaps the label). Dashes appear in a different case: when the panel never
   got data at all, since `stale` requires `has_data`. Both are correct
   behaviour.
+
+### Listening address and panel access
+
+A manual `python3 tokenserver.py` with no flags or environment settings binds
+only to `127.0.0.1`. To serve a panel, supply its actual single IPv4 address
+as `VIBEPULSE_PANEL_IP` and install or reinstall the autostart service:
+
+- macOS: `export VIBEPULSE_PANEL_IP=<panel IPv4>`, then run
+  `python3 tools/vibepulse_macos_service.py install`; alternatively pass
+  `--panel-ip <panel IPv4>` to that installer.
+- Windows PowerShell: `$env:VIBEPULSE_PANEL_IP = "<panel IPv4>"`, then run
+  `tools/tokenserver/install-windows-task.ps1`; alternatively pass
+  `-PanelIp <panel IPv4>` to the installer.
+- For a manual launchd copy, replace `PANEL_IPV4_REQUIRED` after
+  `--allow-panel` in the copied plist, then run `bootout` and `bootstrap` as
+  shown above; `kickstart` alone does not reload the plist.
+
+The installers reload or restart their service. The autostart commands bind to
+`0.0.0.0` and allow the specified panel; loopback is always allowed and other
+clients receive 403. For a manual LAN launch, pass `--bind 0.0.0.0` and either
+set the environment variable or pass `--allow-panel <panel IPv4>` (repeat the
+flag for additional panels). Use a trusted LAN and do not expose the service
+to the internet.
+
+Codex quota reads run every 180 seconds by default. Set
+`--codex-limits-interval` to 120–300 seconds if needed. The existing
+one-shot app-server read and rollout fallback avoid supervising another
+long-lived process.

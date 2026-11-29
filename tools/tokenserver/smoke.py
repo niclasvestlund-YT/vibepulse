@@ -206,7 +206,9 @@ def check_server(base_url, checkout_rev=None, checkout_src=None):
                               f"— edited after start or a dirty worktree; "
                               f"restart the service"))
     probe = root.get("claudeProbe", "missing")
-    if probe == PROBE_OK:
+    if probe == "disabled":
+        results.append((OK, "claude probe: disabled"))
+    elif probe == PROBE_OK:
         results.append((OK, f"claude probe: {probe}"))
     elif probe == "not_run":
         results.append((WARN, f"the claude probe has not run yet "
@@ -230,7 +232,9 @@ def check_server(base_url, checkout_rev=None, checkout_src=None):
     if isinstance(credential, dict):
         credential_status = credential.get("status")
         remaining = credential.get("expiresInMin")
-        if credential_status == "ready" and isinstance(remaining, int):
+        if credential_status == "not_required" and probe == "disabled":
+            results.append((OK, "claude credential: not required"))
+        elif credential_status == "ready" and isinstance(remaining, int):
             results.append((OK, f"claude credential: {remaining} min left"))
         elif credential_status == "expiring" and isinstance(remaining, int):
             current = ("; the current quota source is live"
@@ -267,16 +271,19 @@ def check_server(base_url, checkout_rev=None, checkout_src=None):
         tag = f" (Claude Code {version})" if isinstance(version, str) else ""
         if state == "fresh":
             bridged = statusline.get("bridged") is True
+            detail = ("probe disabled" if probe == "disabled" else
+                      "the probe is " + ("a cross-check" if bridged else
+                                         "still primary"))
             results.append((OK, f"claude statusLine bridge: sample {age} s "
-                                f"old{tag}; the probe is "
-                                f"{'a cross-check' if bridged else 'still primary'}"))
+                                f"old{tag}; {detail}"))
         elif state == "stale":
             minutes = age // 60 if isinstance(age, int) else "?"
             results.append((WARN, f"claude statusLine bridge: last sample "
                                   f"{minutes} min ago{tag} — no Claude Code "
                                   "session has spoken since; its windows "
-                                  "still hold as a floor, the probe runs at "
-                                  "full cadence"))
+                                  + ("await a fresh sample" if probe == "disabled"
+                                     else "still hold as a floor, the probe runs at "
+                                          "full cadence")))
         elif state in ("missing", "empty"):
             results.append((WARN, "claude statusLine bridge: installed but "
                                   "no sample yet — finish one turn in a "

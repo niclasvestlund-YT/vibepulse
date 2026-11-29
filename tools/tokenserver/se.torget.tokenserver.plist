@@ -4,6 +4,8 @@
 <!-- The token meter's service as a launchd agent: starts at login and is
      restarted if it dies. Assumes the repo in ~/Torget and the user
      niclasvestlund; edit both paths otherwise.
+     Replace PANEL_IPV4_REQUIRED after the allow-panel option, or use the install helper
+     with VIBEPULSE_PANEL_IP set.
      Interaction providers and detail come from the tokenserver's saved config;
      keep them out of ProgramArguments so setup changes cannot go stale here.
      The log lives in ~/Library/Logs (survives a reboot, shows in the
@@ -21,6 +23,10 @@
     <string>/Users/niclasvestlund/Torget/.venv/bin/python</string>
     <string>-u</string>
     <string>tokenserver.py</string>
+    <string>--bind</string>
+    <string>0.0.0.0</string>
+    <string>--allow-panel</string>
+    <string>PANEL_IPV4_REQUIRED</string>
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/niclasvestlund/Torget/tools/tokenserver</string>

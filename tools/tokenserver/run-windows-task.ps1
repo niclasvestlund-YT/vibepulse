@@ -10,6 +10,7 @@ param(
     [string]$Python,
     [Parameter(Mandatory = $true)]
     [string]$Server,
+    [string]$PanelIp = $env:VIBEPULSE_PANEL_IP,
     [string]$CodexBinDir = "",
     [string]$CodexHome = "",
     [string]$GithubRepo = "",
@@ -101,7 +102,8 @@ function Write-VibePulseLogLine {
 
 Rotate-VibePulseLog
 
-$ServerArgs = @("-u", $Server)
+$ServerArgs = @("-u", $Server, "--bind", "0.0.0.0")
+if ($PanelIp) { $ServerArgs += @("--allow-panel", $PanelIp) }
 if ($Lovable) {
     $ServerArgs += @("--lovable", "--lovable-source", $LovableSource)
 }

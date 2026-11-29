@@ -30,7 +30,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / ".agents/plugins/plugins/vibepulse/scripts"
 MAX_HOOK_INPUT = 64 * 1024
-HOST_SOURCE_FINGERPRINT = "8bdc8df9992d"
+HOST_SOURCE_FINGERPRINT = "faed4f299d3b"
 
 PERMISSION = {
     "hook_event_name": "PermissionRequest",
@@ -1960,7 +1960,35 @@ class PluginPackageTests(unittest.TestCase):
                           "unrelated Codex settings", prose)
 
 
+@mock.patch.dict(os.environ, {"VIBEPULSE_PANEL_IP": "192.168.1.42"})
 class MacosServiceTests(unittest.TestCase):
+    def test_missing_panel_ip_fails_without_writing(self):
+        service = load_macos_service()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {}, clear=True):
+            path = Path(tmp) / "service.plist"
+            with self.assertRaisesRegex(service.ServiceConfigError, "VIBEPULSE_PANEL_IP"):
+                service.install(repo_root=ROOT, python=Path(sys.executable),
+                                plist_path=path, home=Path(tmp))
+            self.assertFalse(path.exists())
+
+    def test_network_options_precedence_and_preservation(self):
+        service = load_macos_service()
+        extras = ["--bind", "127.0.0.1", "--allow-panel=192.168.1.7",
+                  "--allow-panel", "invalid", "--allow-panel", "192.168.1.9",
+                  "--github-repo", "owner/repo"]
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(service._network_options(extras, None),
+                             ["--bind", "0.0.0.0", "--allow-panel", "192.168.1.7",
+                              "--allow-panel", "192.168.1.9", "--github-repo", "owner/repo"])
+            self.assertEqual(service._network_options(extras, "192.168.1.8"),
+                             ["--bind", "0.0.0.0", "--allow-panel", "192.168.1.8",
+                              "--github-repo", "owner/repo"])
+            with self.assertRaisesRegex(service.ServiceConfigError, "panel IPv4"):
+                service._network_options(["--allow-panel", "invalid"], None)
+        with mock.patch.dict(os.environ, {"VIBEPULSE_PANEL_IP": "192.168.1.10"}):
+            self.assertEqual(service._network_options(extras, None)[3], "192.168.1.10")
+            self.assertEqual(service._network_options(extras, "192.168.1.8")[3], "192.168.1.8")
+
     def test_validate_detects_old_checkout_without_mutating_private_options(self):
         service = load_macos_service()
         with tempfile.TemporaryDirectory() as tmp:
@@ -2189,6 +2217,21 @@ class CodexMcpTimeoutConfigTests(unittest.TestCase):
 
 
 class SetupPlanTests(unittest.TestCase):
+    def test_doctor_disabled_probe_uses_statusline(self):
+        setup = load_setup()
+        for state in ("fresh", "stale", "missing", "empty", "not_installed", None):
+            with self.subTest(state=state):
+                output = io.StringIO()
+                payload = {"claudeProbe": "disabled",
+                           "claudeCredential": {"status": "not_required"}}
+                if state is not None:
+                    payload["claudeStatusline"] = {"status": state}
+                self.assertEqual(setup._doctor_claude_quota(payload, output),
+                                 state == "fresh")
+                self.assertIn("PASS" if state == "fresh" else "statusline install",
+                              output.getvalue())
+                self.assertNotIn("sign in", output.getvalue().lower())
+
     def test_doctor_separates_live_source_from_expired_saved_fallback(self):
         setup = load_setup()
         output = io.StringIO()

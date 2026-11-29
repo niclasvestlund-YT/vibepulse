@@ -199,7 +199,8 @@ assert "default n" in status_option.split("endmenu", 1)[0]
 # do not belong in a visible, stale process command line.
 plist = plistlib.loads(mac_service.encode("utf-8"))
 assert plist["ProgramArguments"] == [
-    "/Users/niclasvestlund/Torget/.venv/bin/python", "-u", "tokenserver.py"
+    "/Users/niclasvestlund/Torget/.venv/bin/python", "-u", "tokenserver.py",
+    "--bind", "0.0.0.0", "--allow-panel", "PANEL_IPV4_REQUIRED"
 ]
 for source, name in ((mac_service, "macOS launchd template"),
                      (windows_service, "Windows Task Scheduler installer"),

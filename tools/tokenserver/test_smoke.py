@@ -150,6 +150,18 @@ class ServerCheckTests(unittest.TestCase):
         self.assertTrue(any("rereads it automatically" in text
                             for text in warnings))
 
+    def test_disabled_probe_with_fresh_statusline_is_healthy(self):
+        root = dict(HEALTHY_ROOT, claudeProbe="disabled",
+                    claudeCredential={"status": "not_required"},
+                    claudeStatusline={"status": "fresh", "ageS": 1,
+                                      "bridged": False})
+        with canned_server({"/": root}) as base:
+            results = smoke.check_server(base, checkout_rev="abc1234")
+        self.assertFalse(any(level in (smoke.WARN, smoke.FAIL)
+                             for level, _ in results))
+        self.assertFalse(any("primary" in text or "has not run" in text
+                             for _, text in results))
+
     def test_statusline_bridge_is_judged_only_when_installed(self):
         cases = {
             "not_installed": None,
