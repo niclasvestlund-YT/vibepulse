@@ -30,7 +30,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / ".agents/plugins/plugins/vibepulse/scripts"
 MAX_HOOK_INPUT = 64 * 1024
-HOST_SOURCE_FINGERPRINT = "3d299e1354c9"
+HOST_SOURCE_FINGERPRINT = "9252e3ecaaab"
 
 PERMISSION = {
     "hook_event_name": "PermissionRequest",
@@ -1974,13 +1974,20 @@ class MacosServiceTests(unittest.TestCase):
     def test_network_options_precedence_and_preservation(self):
         service = load_macos_service()
         extras = ["--bind", "127.0.0.1", "--allow-panel=192.168.1.7",
+                  "--allow-panel", "invalid", "--allow-panel", "192.168.1.9",
                   "--github-repo", "owner/repo"]
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(service._network_options(extras, None),
-                             ["--bind", "0.0.0.0", "--allow-panel",
-                              "192.168.1.7", "--github-repo", "owner/repo"])
-            self.assertEqual(service._network_options(extras, "192.168.1.8")[3],
-                             "192.168.1.8")
+                             ["--bind", "0.0.0.0", "--allow-panel", "192.168.1.7",
+                              "--allow-panel", "192.168.1.9", "--github-repo", "owner/repo"])
+            self.assertEqual(service._network_options(extras, "192.168.1.8"),
+                             ["--bind", "0.0.0.0", "--allow-panel", "192.168.1.8",
+                              "--github-repo", "owner/repo"])
+            with self.assertRaisesRegex(service.ServiceConfigError, "panel IPv4"):
+                service._network_options(["--allow-panel", "invalid"], None)
+        with mock.patch.dict(os.environ, {"VIBEPULSE_PANEL_IP": "192.168.1.10"}):
+            self.assertEqual(service._network_options(extras, None)[3], "192.168.1.10")
+            self.assertEqual(service._network_options(extras, "192.168.1.8")[3], "192.168.1.8")
 
     def test_validate_detects_old_checkout_without_mutating_private_options(self):
         service = load_macos_service()

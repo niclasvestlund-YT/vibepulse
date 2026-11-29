@@ -1,5 +1,14 @@
 # Lessons log
 
+## 2026-11-29 · A status summary was published before its flags
+
+Concurrent snapshot readers could replace the status-line view with a partial
+record between a merge and payload construction, causing a KeyError. Publish
+complete records under the lock and derive each response's flags from its own
+sample. A deterministic view swap checks the interleaving. Also preserve every
+valid panel address when rebuilding a macOS LaunchAgent; replacement options
+still override the list. Watch for other shared mutable response state.
+
 ## 2026-10-28 · E-paper ACKs can succeed with the panel rail off
 
 The simple 3.97 vendor example omitted factory ALDO3 power control: CRC/USB

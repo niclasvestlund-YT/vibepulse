@@ -307,7 +307,10 @@ def _read_claude_statusline(path=None, now_ts=None):
         view = {"status": status,
                 "ageS": summary["ageS"] if summary else None,
                 "claudeCodeVersion":
-                    summary["claudeCodeVersion"] if summary else None}
+                    summary["claudeCodeVersion"] if summary else None,
+                "claudeCodeActive": status == "fresh",
+                "sessionMissing": "five_hour" not in (summary["windows"] if summary else {}),
+                "weekMissing": "seven_day" not in (summary["windows"] if summary else {})}
         _claude_statusline_status = status
         _claude_statusline_view = view
         if status != _claude_statusline_logged:
@@ -355,7 +358,7 @@ def _covers(window, probe_valid, probe_reset, probe_pct) -> bool:
     return window["pct"] >= probe_pct
 
 
-def _merge_claude_statusline(claude, quota_cache, now_ts, path=None):
+def _merge_claude_statusline(claude, quota_cache, now_ts, path=None, flags=None):
     """Let the statusLine sample stand in for -- or ahead of -- the OAuth
     probe's session and general week figures.
 
@@ -377,11 +380,12 @@ def _merge_claude_statusline(claude, quota_cache, now_ts, path=None):
     global _claude_statusline_bridged
     summary = _read_claude_statusline(path=path, now_ts=now_ts)
     windows = summary["windows"] if summary else {}
-    _claude_statusline_view.update({
-        "claudeCodeActive": _claude_statusline_status == "fresh",
-        "sessionMissing": "five_hour" not in windows,
-        "weekMissing": "seven_day" not in windows,
-    })
+    if flags is not None:
+        flags.update({
+            "claudeCodeActive": bool(summary and summary["status"] == "fresh"),
+            "sessionMissing": "five_hour" not in windows,
+            "weekMissing": "seven_day" not in windows,
+        })
     if summary is None:
         _claude_statusline_bridged = False
         return claude
@@ -2584,12 +2588,13 @@ def get_snapshot(projects_dir: Path, history=None, now_ts=None,
     current_ts = time.time() if now_ts is None else now_ts
     usage_history = _get_usage_history() if history is None else history
     cache = _get_quota_cache() if quota_cache is None else quota_cache
+    statusline_flags = {}
     claude = _merge_claude_plan_usage(
-        _merge_claude_statusline(get_limits() or {}, cache, current_ts),
+        _merge_claude_statusline(get_limits() or {}, cache, current_ts,
+                                 flags=statusline_flags),
         cache, current_ts)
     codex = _read_codex_limits()
-    result.update({key: _claude_statusline_view[key] for key in
-                   ("claudeCodeActive", "sessionMissing", "weekMissing")})
+    result.update(statusline_flags)
 
     session_pct = claude.get("sessionPct")
     session_reset_at = claude.get("sessionResetAt")

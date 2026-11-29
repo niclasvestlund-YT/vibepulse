@@ -75,7 +75,7 @@ def _read_owned_plist(path: Path):
 
 def _network_options(extras, panel_ip):
     remaining = []
-    preserved = None
+    preserved = []
     iterator = iter(extras)
     for item in iterator:
         key, sep, value = item.partition("=")
@@ -83,19 +83,25 @@ def _network_options(extras, panel_ip):
             value = value if sep else next(iterator, "")
             if key == "--allow-panel":
                 try:
-                    preserved = str(ipaddress.IPv4Address(value))
+                    preserved.append(str(ipaddress.IPv4Address(value)))
                 except ipaddress.AddressValueError:
                     pass
         else:
             remaining.append(item)
-    selected = panel_ip or os.environ.get("VIBEPULSE_PANEL_IP") or preserved
+    replacement = panel_ip or os.environ.get("VIBEPULSE_PANEL_IP")
+    if replacement:
+        try:
+            selected = [str(ipaddress.IPv4Address(replacement))]
+        except ipaddress.AddressValueError as exc:
+            raise ServiceConfigError("panel IP must be a valid IPv4 address") from exc
+    else:
+        selected = preserved
     if not selected:
         raise ServiceConfigError("set VIBEPULSE_PANEL_IP or pass --panel-ip with the panel IPv4 address")
-    try:
-        selected = str(ipaddress.IPv4Address(selected))
-    except ipaddress.AddressValueError as exc:
-        raise ServiceConfigError("panel IP must be a valid IPv4 address") from exc
-    return ["--bind", "0.0.0.0", "--allow-panel", selected, *remaining]
+    options = ["--bind", "0.0.0.0"]
+    for address in selected:
+        options.extend(["--allow-panel", address])
+    return [*options, *remaining]
 
 
 def build_plist(repo_root: Path, python: Path, home: Path, *,

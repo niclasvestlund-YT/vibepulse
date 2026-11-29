@@ -264,7 +264,9 @@ class ClaudeStatuslineBridgeTests(unittest.TestCase):
             self.assertEqual(tokenserver._claude_statusline_status, "fresh")
             self.assertEqual(summary["windows"]["five_hour"]["pct"], 42.0)
             self.assertEqual(tokenserver._claude_statusline_view, {
-                "status": "fresh", "ageS": 5, "claudeCodeVersion": "2.1.0"})
+                "status": "fresh", "ageS": 5, "claudeCodeVersion": "2.1.0",
+                "claudeCodeActive": True, "sessionMissing": False,
+                "weekMissing": True})
             # The same file, read again: same status, no new log line.
             tokenserver._read_claude_statusline(self.path, now_ts=self.NOW)
             self.write(five=(42.0, self.NOW + 3600),
@@ -616,6 +618,22 @@ class ClaudeStatuslineBridgeTests(unittest.TestCase):
                 now_ts=self.NOW, quota_cache=self.cache(),
                 max_tracker_store=store)
         return snapshot, persisted
+
+    def test_snapshot_keeps_its_flags_if_another_reader_replaces_view(self):
+        self.write(five=(42.0, self.NOW + 3600))
+        original = tokenserver._merge_claude_plan_usage
+
+        def swap_view(*args):
+            result = original(*args)
+            tokenserver._claude_statusline_view = {"status": "missing"}
+            return result
+
+        with mock.patch.object(tokenserver, "_merge_claude_plan_usage",
+                               side_effect=swap_view):
+            snapshot, _ = self._snapshot()
+        self.assertTrue(snapshot["claudeCodeActive"])
+        self.assertFalse(snapshot["sessionMissing"])
+        self.assertTrue(snapshot["weekMissing"])
 
     def test_snapshot_serves_records_and_tracks_a_fresh_sample(self):
         self.write(five=(42.0, self.NOW + 3600),
@@ -5669,33 +5687,28 @@ class ReviewDefaultsTests(unittest.TestCase):
         cache = mock.Mock()
         cache.latest.return_value = None
         window = {"fresh": True, "resets_at": 2000, "pct": 42, "at": 1000}
-        summary = {"windows": {"five_hour": window}}
-        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=summary), \
-                mock.patch.object(tokenserver, "_claude_statusline_status", "fresh"), \
-                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
-            result = tokenserver._merge_claude_statusline({}, cache, 1000)
-            self.assertEqual(result["sessionPct"], 42)
-            self.assertEqual(result["sessionSource"], "statusline")
-            self.assertTrue(tokenserver._claude_statusline_view["claudeCodeActive"])
-            self.assertFalse(tokenserver._claude_statusline_view["sessionMissing"])
-            self.assertTrue(tokenserver._claude_statusline_view["weekMissing"])
-        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=None), \
-                mock.patch.object(tokenserver, "_claude_statusline_status", "missing"), \
-                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
-            self.assertEqual(tokenserver._merge_claude_statusline({}, cache, 1000), {})
-            self.assertFalse(tokenserver._claude_statusline_view["claudeCodeActive"])
-            self.assertTrue(tokenserver._claude_statusline_view["sessionMissing"])
-            self.assertTrue(tokenserver._claude_statusline_view["weekMissing"])
-
         stale = {"fresh": False, "resets_at": 2000, "pct": 42, "at": 1000}
-        stale_summary = {"windows": {"five_hour": stale, "seven_day": stale}}
-        with mock.patch.object(tokenserver, "_read_claude_statusline", return_value=stale_summary), \
-                mock.patch.object(tokenserver, "_claude_statusline_status", "stale"), \
-                mock.patch.object(tokenserver, "_claude_statusline_view", {}):
-            tokenserver._merge_claude_statusline({}, cache, 1000)
-            self.assertFalse(tokenserver._claude_statusline_view["claudeCodeActive"])
-            self.assertFalse(tokenserver._claude_statusline_view["sessionMissing"])
-            self.assertFalse(tokenserver._claude_statusline_view["weekMissing"])
+        cases = [
+            ({"status": "fresh", "windows": {"five_hour": window}},
+             (True, False, True)),
+            (None, (False, True, True)),
+            ({"status": "stale", "windows": {"five_hour": stale,
+                                              "seven_day": stale}},
+             (False, False, False)),
+        ]
+        for summary, expected in cases:
+            with self.subTest(summary=summary), mock.patch.object(
+                    tokenserver, "_read_claude_statusline", return_value=summary):
+                flags = {}
+                result = tokenserver._merge_claude_statusline(
+                    {}, cache, 1000, flags=flags)
+                self.assertEqual(tuple(flags[k] for k in (
+                    "claudeCodeActive", "sessionMissing", "weekMissing")), expected)
+                if summary and summary.get("status") == "fresh":
+                    self.assertEqual(result["sessionPct"], 42)
+                    self.assertEqual(result["sessionSource"], "statusline")
+                if summary is None:
+                    self.assertEqual(result, {})
 
 
 if __name__ == "__main__":
