@@ -80,3 +80,36 @@ their last observation on the panel. Muse works entirely on the panel.
 5. Unplug USB, hold the rocker centre and check for a GET in the bridge terminal.
    Compare “Last reading” with a fresh source observation. Turn off the bridge
    and browse all four profiles, then restart it and request another sync.
+
+## Folio 1.4 recovery and checks
+
+Keep the first backup before pairing. Treat full-flash or NVS backups made
+after pairing as credentials. To boot with Wi-Fi disabled for one session,
+hold the rocker centre before applying power and release after the boot image.
+The USB bridge can still connect. To forget Wi-Fi, or to remove a single
+saved observation with an incorrect timestamp, use the corresponding command:
+
+```sh
+.venv-paper/bin/python -m tools.epaper397.folio_wifi unpair --port /dev/cu.usbmodemYOUR_PORT
+.venv-paper/bin/python -m tools.epaper397.folio_wifi clear --profile codex --port /dev/cu.usbmodemYOUR_PORT
+```
+
+Unpair restarts the panel and retains all readings. Clear takes one of
+`codex`, `grok` or `claude`. Correct the source first so the next fetch can
+supply a valid reading. The USB status query `C` reports the minimum heap
+and the Wi-Fi task's stack low-water mark in bytes (zero if there is no task).
+
+On a manual sync, the panel reports connection failure, a missing reading,
+or success for the visible profile. An unchanged valid reading can succeed:
+the displayed observation time always comes from the source. Muse reports
+whether the bridge was reachable. Wi-Fi honours the tokenserver's explicit
+freshness flag and rejects future Codex/Claude observations. The v2 bridge
+includes the Mac's clock. Once received, the panel advances it through radio
+outages and marks a known elapsed reset with **WINDOW ENDED**. Old saved
+records acquire the numeric deadline on their next valid update. A power
+cycle requires a new clock sample before this indicator is available.
+
+To test the automatic poll, leave the bridge running for at least five
+minutes after the last manual attempt finishes. Watch the request log and
+compare the observation time with the source. Measure battery life and
+the heap and stack low-water marks on the physical unit.

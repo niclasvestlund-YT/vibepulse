@@ -105,8 +105,8 @@ def expect(port, prefix):
     raise IOError(f"No acknowledgement for {prefix}")
 
 
-def weekly(data, provider, now):
-    percent, seen, reset, _, stale = paper.quota(data, provider, now)
+def weekly(data, provider, now, *, max_age=180):
+    percent, seen, reset, _, stale = paper.quota(data, provider, now, max_age=max_age)
     if stale or percent is None:
         return None
     return "Weekly", percent, reset, seen, "Synced"
@@ -126,13 +126,15 @@ def encode_reading(record):
             record = None
     if not record:
         return None
+    delta = int(reset) - int(seen) if reset else 0
     return struct.pack(
-        "<IB24s24s24s3x",
+        "<IB24s24s24s3s",
         int(seen),
         round(percent),
         (label.upper() + " QUOTA USED").encode("ascii"),
         stamp(seen, "%b %d %Y, %H:%M").encode("ascii"),
         stamp(reset, "%b %d %Y, %H:%M").encode("ascii") if reset else b"-",
+        (delta if 0 < delta < 1 << 24 else 0).to_bytes(3, "little"),
     )
 
 
@@ -162,7 +164,7 @@ def run(port_name, url):
     device.port = paper.check_identity(port_name)
     with device:
         device.write(b"?")
-        expect(device, "FOLIO 1.3.2 status page=")
+        expect(device, ("FOLIO 1.3.2 status page=", "FOLIO 1.4.0 status page="))
         previous = {}
         while True:
             tokens = paper.get_json(url.rstrip("/") + "/api/tokens")

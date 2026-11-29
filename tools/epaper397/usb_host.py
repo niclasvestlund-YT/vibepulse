@@ -70,7 +70,7 @@ def snapshot(base_url="http://127.0.0.1:8737"):
     )
 
 
-def quota(data, provider, now):
+def quota(data, provider, now, *, max_age=180):
     tokens = data.get("tokens") or {}
     prefix = provider + "Week"
     value = tokens.get(prefix + "Pct")
@@ -89,7 +89,7 @@ def quota(data, provider, now):
     stale = tokens.get(prefix + "Stale") is not False
     if not number(value) or not 0 <= value <= 100:
         value = None
-    if not number(observed) or not 0 <= now - observed <= 180:
+    if not number(observed) or observed <= 0 or observed > now or (max_age is not None and now - observed > max_age):
         stale = True
     return value, observed, reset, window, stale
 

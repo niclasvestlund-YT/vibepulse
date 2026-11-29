@@ -60,6 +60,7 @@ fi
 echo "OK: ruff hittade inget"
 
 "$PYTHON_BIN" -m unittest discover -s . -p test_epaper397.py -v
+"$PYTHON_BIN" -m unittest discover -s . -p test_folio_wifi.py -v
 "$PYTHON_BIN" ../tools/hardware_registry.py ../spec/boards/waveshare_epaper_397
 
 (cd .. && "$PYTHON_BIN" -m unittest tools.openpulse.test_openpulse)

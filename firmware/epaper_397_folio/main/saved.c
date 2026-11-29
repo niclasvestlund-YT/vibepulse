@@ -74,3 +74,24 @@ void saved_draw(unsigned i,uint8_t *frame) {
     text(frame,&date36,414,294,r->reset);
     text(frame,&date36,414,376,r->measured);
 }
+
+bool saved_expired(unsigned i, uint64_t now) {
+    if (!saved_epoch(i)) return false;
+    const uint8_t *d = records[i].reset_delta;
+    uint32_t delta = d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16);
+    return delta && now >= (uint64_t)records[i].epoch + delta;
+}
+
+bool saved_clear(unsigned i) {
+    if (i >= 3) return false;
+    esp_err_t err = nvs_erase_key(store, keys[i]);
+    if ((err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) || nvs_commit(store) != ESP_OK) return false;
+    memset(&records[i], 0, sizeof(records[i]));
+    return true;
+}
+
+void saved_status(uint8_t *frame, const char *status) {
+    for (unsigned y = 445; y < 475; ++y)
+        memset(frame + (479 - y) * 100 + 3, 0xff, 46);
+    text(frame, &label, 416, 447, status);
+}

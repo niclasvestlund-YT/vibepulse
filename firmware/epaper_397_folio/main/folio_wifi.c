@@ -41,21 +41,20 @@ static void event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     xEventGroupSetBits(events, base == IP_EVENT ? ONLINE : FAILED);
 }
 
-static void fetch(void) {
+static bool fetch(wifi_snapshot_t *result) {
     char url[64];
-    snprintf(url, sizeof(url), "http://%s:8738/folio/v1", settings.host);
+    snprintf(url, sizeof(url), "http://%s:8738/folio/v2", settings.host);
     esp_http_client_config_t cfg = {.url=url, .timeout_ms=5000, .disable_auto_redirect=true};
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) return;
-    wifi_snapshot_t result;
-    if (esp_http_client_open(client, 0) == ESP_OK &&
-        esp_http_client_fetch_headers(client) == sizeof(result) &&
+    if (!client) return false;
+    bool ok = esp_http_client_open(client, 0) == ESP_OK &&
+        esp_http_client_fetch_headers(client) == sizeof(*result) &&
         esp_http_client_get_status_code(client) == 200 &&
-        esp_http_client_read_response(client, (char *)&result, sizeof(result)) == sizeof(result) &&
-        memcmp(result.magic, "FOL1", 4) == 0 &&
-        esp_rom_crc32_le(0, (uint8_t *)&result, sizeof(result)-4) == result.crc)
-        xQueueOverwrite(snapshots, &result);
+        esp_http_client_read_response(client, (char *)result, sizeof(*result)) == sizeof(*result) &&
+        memcmp(result->magic, "FOL2", 4) == 0 && result->now > 0 &&
+        esp_rom_crc32_le(0, (uint8_t *)result, sizeof(*result)-4) == result->crc;
     esp_http_client_cleanup(client);
+    return ok;
 }
 
 static void sync_task(void *unused) {
@@ -73,17 +72,25 @@ static void sync_task(void *unused) {
     if (esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK ||
         esp_wifi_set_config(WIFI_IF_STA, &station) != ESP_OK) goto unavailable;
     for (;;) {
+        wifi_snapshot_t result = {0};
+        bool ok = false;
         xEventGroupClearBits(events, ONLINE | FAILED);
         if (esp_wifi_start() == ESP_OK) {
             if (esp_wifi_connect() == ESP_OK &&
                 (xEventGroupWaitBits(events, ONLINE | FAILED, pdTRUE, pdFALSE,
-                                     pdMS_TO_TICKS(15000)) & ONLINE)) fetch();
+                                     pdMS_TO_TICKS(15000)) & ONLINE)) ok = fetch(&result);
             esp_wifi_stop();
         }
+        if (!ok) memset(&result, 0, sizeof(result));
+        xQueueOverwrite(snapshots, &result);
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(300000));
     }
 unavailable:
-    vTaskSuspend(NULL);
+    for (;;) {
+        wifi_snapshot_t failed = {0};
+        xQueueOverwrite(snapshots, &failed);
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
 }
 
 void folio_wifi_start(void) {
@@ -98,7 +105,23 @@ void folio_wifi_start(void) {
     if (events && snapshots) xTaskCreate(sync_task, "folio_sync", 6144, NULL, 2, &worker);
 }
 
-void folio_wifi_now(void) { if (worker) xTaskNotifyGive(worker); }
+bool folio_wifi_now(void) {
+    if (!worker) return false;
+    xTaskNotifyGive(worker);
+    return true;
+}
+unsigned folio_wifi_stack_free(void) {
+    return worker ? uxTaskGetStackHighWaterMark(worker) : 0;
+}
+bool folio_unpair(void) {
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("folio_wifi", NVS_READWRITE, &h);
+    if (err != ESP_OK) return false;
+    err = nvs_erase_key(h, "pair");
+    bool ok = (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND) && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
 bool folio_wifi_receive(wifi_snapshot_t *out) {
     return snapshots && xQueueReceive(snapshots, out, 0) == pdTRUE;
 }

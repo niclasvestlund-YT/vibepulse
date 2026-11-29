@@ -4,9 +4,10 @@ import argparse
 import getpass
 import ipaddress
 import struct
+import threading
 import time
 import zlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import serial
 
@@ -31,25 +32,35 @@ class Bridge(BaseHTTPRequestHandler):
     timeout = 5
 
     def do_GET(self):
-        if self.path != "/folio/v1":
+        host, port = self.server.server_address[:2]
+        if self.headers.get_all("Host") != [f"{host}:{port}"]:
+            self.send_error(400)
+            return
+        if self.path not in ("/folio/v1", "/folio/v2"):
             self.send_error(404)
             return
-        tokens = paper.get_json(self.server.source + "/api/tokens")
-        now = time.time()
-        snapshot = paper.retain_reset_deadlines(
-            {"tokens": tokens, "tokens_snapshot_at": now}, self.server.previous
-        )
-        self.server.previous = snapshot
+        with self.server.snapshot_lock:
+            tokens = paper.get_json(self.server.source + "/api/tokens")
+            now = time.time()
+            snapshot = paper.retain_reset_deadlines(
+                {"tokens": tokens, "tokens_snapshot_at": now}, self.server.previous
+            )
+            self.server.previous = snapshot
         try:
             grok = folio.grok()
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             grok = None
         records = (
-            folio.weekly(snapshot, "codex", now),
+            folio.weekly(snapshot, "codex", now, max_age=None),
             grok,
-            folio.weekly(snapshot, "claude", now),
+            folio.weekly(snapshot, "claude", now, max_age=None),
         )
-        body = b"FOL1" + b"".join(folio.encode_reading(r) or bytes(80) for r in records)
+        header = (
+            struct.pack("<4sI", b"FOL2", int(now))
+            if self.path == "/folio/v2"
+            else b"FOL1"
+        )
+        body = header + b"".join(folio.encode_reading(r) or bytes(80) for r in records)
         body += struct.pack("<I", zlib.crc32(body))
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
@@ -58,8 +69,8 @@ class Bridge(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def pair(host, port_name):
-    if ipaddress.ip_address(host).is_loopback:
+def configure(action, host, port_name, profile):
+    if action == "pair" and ipaddress.ip_address(host).is_loopback:
         raise ValueError("Use the Mac's LAN address when pairing")
     dev = serial.Serial(None, 115200, timeout=0.4, write_timeout=5)
     dev.dtr = dev.rts = False
@@ -67,6 +78,18 @@ def pair(host, port_name):
     with dev:
         dev.write(b"W")
         folio.expect(dev, "FOLIO WIFI 1 READY")
+        if action != "pair":
+            dev.write(b"?")
+            folio.expect(dev, "FOLIO 1.4.0 status page=")
+            if action == "unpair":
+                dev.write(b"!UNPAIR")
+                folio.expect(dev, "FOLIO UNPAIRED")
+            else:
+                dev.write(
+                    b"!CLEAR" + bytes([("codex", "grok", "claude").index(profile)])
+                )
+                folio.expect(dev, "FOLIO CLEARED")
+            return
         ssid = input("2.4 GHz Wi-Fi name: ").encode()
         password = getpass.getpass("Wi-Fi password: ").encode()
         if (
@@ -85,19 +108,23 @@ def pair(host, port_name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("serve", "pair"))
-    parser.add_argument(
-        "--host", required=True, type=address, help="Mac LAN IPv4 address"
-    )
+    parser.add_argument("action", choices=("serve", "pair", "unpair", "clear"))
+    parser.add_argument("--host", type=address, help="Mac LAN IPv4 address")
     parser.add_argument("--port", help="USB serial device for pairing")
     parser.add_argument("--source", default="http://127.0.0.1:8737")
+    parser.add_argument("--profile", choices=("codex", "grok", "claude"))
     args = parser.parse_args()
-    if args.action == "pair":
-        pair(args.host, args.port)
+    if args.action in ("serve", "pair") and not args.host:
+        parser.error("--host is required for serve and pair")
+    if args.action == "clear" and not args.profile:
+        parser.error("clear requires --profile")
+    if args.action != "serve":
+        configure(args.action, args.host, args.port, args.profile)
     else:
-        with HTTPServer((args.host, 8738), Bridge) as server:
+        with ThreadingHTTPServer((args.host, 8738), Bridge) as server:
             server.source = args.source.rstrip("/")
             server.previous = {}
+            server.snapshot_lock = threading.Lock()
             print(f"Serving Folio on {args.host}:8738", flush=True)
             server.serve_forever()
 

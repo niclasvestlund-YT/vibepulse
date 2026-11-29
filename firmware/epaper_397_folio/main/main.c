@@ -26,11 +26,18 @@ static const uint8_t *const pages[] = {codex, grok, claude, muse};
 static const char *const names[] = {"Codex", "Grok Bot", "Claude Code", "Muse"};
 static QueueHandle_t button_queue;
 static unsigned page, partials;
+static const char *sync_status;
+static bool awaiting_sync, shown_expired;
+static int64_t clock_offset;
+
+static bool expired(void) {
+    return clock_offset && saved_expired(page, clock_offset + esp_timer_get_time()/1000000);
+}
 static uint8_t *frame;
 
 static void report(const char *source) {
     char msg[100];
-    int len = snprintf(msg, sizeof(msg), "FOLIO 1.3.2 %s page=%u name=%s\n",
+    int len = snprintf(msg, sizeof(msg), "FOLIO 1.4.0 %s page=%u name=%s\n",
                        source, page + 1, names[page]);
     usb_serial_jtag_write_bytes(msg, len, pdMS_TO_TICKS(10));
 }
@@ -82,9 +89,10 @@ static void cache_status(void) {
     int battery = -1;
     panel_battery_present(&battery);
     char msg[150];
-    int n=snprintf(msg,sizeof(msg),"CACHE %lu %lu %lu page=%u live=%d battery=%d\n",
+    int n=snprintf(msg,sizeof(msg),"CACHE %lu %lu %lu page=%u live=%d battery=%d min_heap=%u wifi_stack_free=%u\n",
                    (unsigned long)saved_epoch(0),(unsigned long)saved_epoch(1),(unsigned long)saved_epoch(2),
-                   page+1,page<3 && valid[page],battery);
+                   page+1,page<3 && valid[page],battery,
+                   (unsigned)esp_get_minimum_free_heap_size(), folio_wifi_stack_free());
     usb_serial_jtag_write_bytes(msg,n,pdMS_TO_TICKS(50));
 }
 
@@ -121,6 +129,9 @@ static void draw(bool full, const char *source) {
     }
     else if (page < ACTIVE_PAGES) saved_draw(page, frame);
     motion_apply(frame);
+    shown_expired = expired();
+    if (sync_status) saved_status(frame, sync_status);
+    else if (shown_expired) saved_status(frame, "WINDOW ENDED");
     if (full || (partials >= 6 && !motion_pose() && strcmp(source,"pose") != 0)) {
         EPD_Init();
         EPD_Display_Base(frame);
@@ -172,6 +183,8 @@ static void buttons(void *unused) {
 
 
 static void navigate(bool forward, const char *source) {
+    sync_status = NULL;
+    awaiting_sync = false;
     page = (page + (forward ? 1 : 3)) % 4;
     motion_start(page,forward);
     draw(false, source);
@@ -187,16 +200,26 @@ void app_main(void) {
     epaper_port_init();
     ESP_ERROR_CHECK(panel_power_init());
     saved_init();
-    folio_wifi_start();
+    // Hold the centre during power-up to recover even if radio startup fails.
+    gpio_config_t centre = {.pin_bit_mask = 1ULL << 5, .mode = GPIO_MODE_INPUT,
+                            .pull_up_en = GPIO_PULLUP_ENABLE};
+    ESP_ERROR_CHECK(gpio_config(&centre));
+    if (gpio_get_level(GPIO_NUM_5)) folio_wifi_start();
     xTaskCreate(buttons, "rocker", 3072, NULL, 3, NULL);
     draw(true, "boot");
     for (;;) {
         int event;
         if (xQueueReceive(button_queue, &event, pdMS_TO_TICKS(20)) == pdTRUE) {
-            if (event == 3) folio_wifi_now();
+            if (event == 3) {
+                awaiting_sync = folio_wifi_now();
+                sync_status = awaiting_sync ? "SYNCING" : "WI-FI OFF";
+                draw(false, "sync");
+            }
             else if (event != 1) {
                 navigate(event == 2, "rocker");
             } else if (page != 0) {
+                sync_status = NULL;
+                awaiting_sync = false;
                 page = 0;
                 motion_start(page, false);
                 draw(false, "rocker");
@@ -208,6 +231,24 @@ void app_main(void) {
             if (c == 'W') {
                 const char msg[] = "FOLIO WIFI 1 READY\n";
                 usb_serial_jtag_write_bytes(msg, sizeof(msg)-1, pdMS_TO_TICKS(100));
+            }
+            if (c == '!') {
+                char action[6];
+                if (receive_exact(action, sizeof(action))) {
+                    if (!memcmp(action, "UNPAIR", 6) && folio_unpair()) {
+                        const char msg[] = "FOLIO UNPAIRED\n";
+                        usb_serial_jtag_write_bytes(msg, sizeof(msg)-1, pdMS_TO_TICKS(100));
+                        vTaskDelay(pdMS_TO_TICKS(250));
+                        esp_restart();
+                    }
+                    unsigned i = (uint8_t)action[5];
+                    if (!memcmp(action, "CLEAR", 5) && i < ACTIVE_PAGES && saved_clear(i)) {
+                        valid[i] = false;
+                        if (page == i) draw(false, "cleared");
+                        const char msg[] = "FOLIO CLEARED\n";
+                        usb_serial_jtag_write_bytes(msg, sizeof(msg)-1, pdMS_TO_TICKS(100));
+                    }
+                }
             }
             if (c == 'K') {
                 wifi_pair_t pair;
@@ -232,11 +273,33 @@ void app_main(void) {
         }
         wifi_snapshot_t snapshot;
         if (folio_wifi_receive(&snapshot)) {
+            if (snapshot.now) clock_offset = (int64_t)snapshot.now - esp_timer_get_time()/1000000;
+            bool redraw = awaiting_sync;
+            bool current = false;
             for (unsigned i = 0; i < ACTIVE_PAGES; ++i) {
                 const reading_t *r = &snapshot.readings[i];
-                if (r->epoch && r->epoch >= saved_epoch(i) && !saved_matches(i, r) &&
-                    saved_put(i, r) && page == i && !valid[i]) draw(false, "wifi");
+                if (!r->epoch || r->epoch > (uint64_t)snapshot.now + 90 || r->epoch < saved_epoch(i)) continue;
+                bool changed = !saved_matches(i, r);
+                if (changed && !saved_put(i, r)) continue;
+                if (i == page) {
+                    current = true;
+                    redraw |= changed && !valid[i];
+                }
             }
+            if (awaiting_sync) {
+                sync_status = !snapshot.magic[0] ? "NO CONNECTION" :
+                              page == 3 ? "BRIDGE ONLINE" :
+                              expired() ? "WINDOW ENDED" : current ? "SYNCED" : "NO NEW READING";
+                awaiting_sync = false;
+            } else if (sync_status) {
+                sync_status = NULL;
+                redraw = true;
+            }
+            if (redraw) draw(false, "wifi");
+        }
+        if (shown_expired != expired()) {
+            sync_status = NULL;
+            draw(false, "window");
         }
         if (motion_advance()) {
             draw(false,"pose");
