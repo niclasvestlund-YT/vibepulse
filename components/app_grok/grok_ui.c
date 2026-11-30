@@ -8,6 +8,7 @@ LV_FONT_DECLARE(grok_inter_28);
 LV_FONT_DECLARE(grok_inter_46);
 LV_IMAGE_DECLARE(grok_avatar);
 
+static lv_obj_t *quota_value[3][2], *quota_reset[3][2];
 static lv_obj_t *status_label;
 static lv_obj_t *diagnostics;
 static unsigned touch_count;
@@ -35,6 +36,33 @@ static lv_obj_t *text(lv_obj_t *parent, const char *value, int x, int y,
     lv_label_set_text(o, value);
     lv_obj_set_pos(o, x, y);
     return o;
+}
+
+void grok_ui_set_quota(grok_quota_provider_t provider, const grok_quota_t *quota) {
+    if ((unsigned)provider >= 3 || !quota_value[provider][0]) return;
+    for (int i = 0; i < 2; ++i) {
+        const grok_quota_window_t *window = quota ? (i ? &quota->week : &quota->session) : NULL;
+        if (window && window->present) {
+            char value[16];
+            snprintf(value, sizeof(value), "%u%%", window->percent);
+            lv_label_set_text(quota_value[provider][i], value);
+            lv_obj_set_style_text_color(quota_value[provider][i], lv_color_hex(0xf5f5f5), 0);
+            lv_label_set_text(quota_reset[provider][i], window->reset_text ? window->reset_text : "");
+        } else {
+            lv_label_set_text(quota_value[provider][i], "Unavailable");
+            lv_obj_set_style_text_color(quota_value[provider][i], lv_color_hex(0x999999), 0);
+            lv_label_set_text(quota_reset[provider][i], "");
+        }
+    }
+}
+
+static void line(lv_obj_t *parent, int x, int y, int w, int h) {
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_bg_color(o, lv_color_hex(0x292929), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
 }
 
 static void open_bot(lv_event_t *event) {
@@ -91,53 +119,47 @@ static void show_diagnostics(lv_event_t *event) {
 void grok_ui_create(lv_obj_t *screen) {
     lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x090909), 0);
-    text(screen, "Grok Bot", 42, 26, &grok_inter_28, 0xf5f5f5);
-    text(screen, "Voice", 850, 32, &grok_inter_18, 0xaaaaaa);
+    text(screen, "VibePulse", 32, 25, &grok_inter_24, 0xf5f5f5);
     lv_obj_t *settings = lv_button_create(screen);
     lv_obj_remove_style_all(settings);
     lv_obj_set_size(settings, 60, 60);
-    lv_obj_set_pos(settings, 934, 14);
+    lv_obj_set_pos(settings, 934, 10);
     lv_obj_center(text(settings, LV_SYMBOL_SETTINGS, 0, 0,
                        &lv_font_montserrat_28, 0xeeeeee));
     lv_obj_add_event_cb(settings, show_diagnostics, LV_EVENT_CLICKED, NULL);
+    line(screen, 0, 80, 1024, 1);
+    line(screen, 341, 81, 1, 519);
+    line(screen, 682, 81, 1, 519);
 
-    /* Circular viewport removes the raster asset's rectangular backing without
-     * replacing the approved artwork with procedurally drawn facial features. */
-    lv_obj_t *avatar_frame = lv_obj_create(screen);
-    lv_obj_remove_style_all(avatar_frame);
-    lv_obj_set_pos(avatar_frame, 108, 118);
-    lv_obj_set_size(avatar_frame, 352, 352);
-    lv_obj_set_style_radius(avatar_frame, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_clip_corner(avatar_frame, true, 0);
-    lv_obj_remove_flag(avatar_frame, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *avatar = lv_image_create(avatar_frame);
-    lv_image_set_src(avatar, &grok_avatar);
-    lv_obj_set_pos(avatar, -47, -47);
-    text(screen, "Grok", 550, 140, &grok_inter_46, 0xf5f5f5);
-    status_label = text(screen, "Tap to talk", 552, 216,
-                        &grok_inter_18, 0xb5b5b5);
-    lv_obj_t *open = lv_button_create(screen);
-    talk_button = open;
-    lv_obj_set_pos(open, 550, 259);
-    lv_obj_set_size(open, 380, 84);
-    lv_obj_set_style_radius(open, 42, 0);
-    lv_obj_set_style_bg_color(open, lv_color_hex(0xf4f4f4), 0);
-    lv_obj_set_style_shadow_width(open, 0, 0);
-    talk_label = text(open, "Ask my bot team", 0, 0, &grok_inter_24, 0x090909);
+    const char *names[] = {"Claude Code", "Codex", "Grok"};
+    for (int col = 0; col < 3; ++col) {
+        int x = col * 341 + 32;
+        text(screen, names[col], x, 112, &grok_inter_28, 0xf5f5f5);
+        for (int row = 0; row < 2; ++row) {
+            int y = 185 + row * 125;
+            text(screen, row ? "Week" : "Session", x, y, &grok_inter_18, 0xb5b5b5);
+            quota_value[col][row] = text(screen, "Unavailable", x, y + 33, &grok_inter_24, 0x999999);
+            quota_reset[col][row] = text(screen, "", x, y + 67, &grok_inter_18, 0xb5b5b5);
+            lv_obj_set_width(quota_reset[col][row], 277);
+            lv_label_set_long_mode(quota_reset[col][row], LV_LABEL_LONG_MODE_DOTS);
+        }
+    }
+    status_label = text(screen, "Tap to talk", 714, 438, &grok_inter_18, 0xb5b5b5);
+    lv_obj_set_width(status_label, 278);
+    lv_label_set_long_mode(status_label, LV_LABEL_LONG_MODE_DOTS);
+    talk_button = lv_button_create(screen);
+    lv_obj_set_pos(talk_button, 714, 468);
+    lv_obj_set_size(talk_button, 245, 48);
+    lv_obj_set_style_radius(talk_button, 24, 0);
+    lv_obj_set_style_bg_color(talk_button, lv_color_hex(0xf4f4f4), 0);
+    lv_obj_set_style_shadow_width(talk_button, 0, 0);
+    talk_label = text(talk_button, "Ask my bot team", 0, 0, &grok_inter_18, 0x090909);
     lv_obj_center(talk_label);
-    lv_obj_add_event_cb(open, open_bot, LV_EVENT_CLICKED, NULL);
-    transcript_label = text(screen, "", 552, 359, &grok_inter_18, 0xaaaaaa);
-    lv_obj_set_size(transcript_label, 395, 54);
+    lv_obj_add_event_cb(talk_button, open_bot, LV_EVENT_CLICKED, NULL);
+    transcript_label = text(screen, "", 714, 527, &grok_inter_18, 0xb5b5b5);
+    lv_obj_set_size(transcript_label, 278, 25);
     lv_label_set_long_mode(transcript_label, LV_LABEL_LONG_MODE_DOTS);
-    reply_label = text(screen, "", 552, 422, &grok_inter_18, 0xeeeeee);
-    lv_obj_set_size(reply_label, 395, 80);
+    reply_label = text(screen, "", 714, 557, &grok_inter_18, 0xf5f5f5);
+    lv_obj_set_size(reply_label, 278, 25);
     lv_label_set_long_mode(reply_label, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_t *divider = lv_obj_create(screen);
-    lv_obj_remove_style_all(divider);
-    lv_obj_set_pos(divider, 0, 522);
-    lv_obj_set_size(divider, 1024, 1);
-    lv_obj_set_style_bg_color(divider, lv_color_hex(0x292929), 0);
-    lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
-    text(screen, "Grok usage", 42, 551, &grok_inter_18, 0xf0f0f0);
-    text(screen, "-   Unavailable", 170, 551, &grok_inter_18, 0x999999);
 }
