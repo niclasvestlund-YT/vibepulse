@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shift Board · VibePulse</title>
+<style>
+* { box-sizing: border-box }
+body { margin:0; background:#f3f1e8; color:#233e32; font-family:"Helvetica Neue",Arial,sans-serif }
+main { max-width:1100px; margin:auto; padding:32px 48px }
+header, footer, .lane { display:flex; align-items:center; justify-content:space-between; gap:16px }
+header { border-bottom:2px solid; padding-bottom:16px; font-size:20px }
+button,label { font:inherit; cursor:pointer }
+h1 { font:normal clamp(44px,7vw,78px)/1.05 Georgia,serif; margin:32px 0 12px }
+#message { margin:0 0 26px; color:#46584b; font-size:20px }
+.lane { border-top:1px solid #a4afa2; min-height:78px; font-size:24px }
+.lane span { display:flex; align-items:center; gap:14px }
+.lane span:before { content:""; display:block; width:10px; height:28px; background:#9ca99d }
+.lane[data-state="Working"] span:before { background:#357357 }
+.lane[data-state="Waiting"] span:before { background:#a35717 }
+.lane[data-state="Error"] span:before { background:#a43e32 }
+footer { margin-top:28px; justify-content:flex-start }
+label,button { padding:13px 20px; border:1px solid #294637; border-radius:4px; font-size:18px }
+label { background:#294637; color:white }
+button { background:transparent; color:inherit }
+input { position:absolute; width:1px; height:1px; opacity:0 }
+input:focus-visible + label { outline:3px solid #9e521b; outline-offset:4px }
+[hidden] { display:none }
+@media(max-width:580px) { main { padding:24px } header {font-size:16px} }
+</style>
+<main>
+<header><strong>VibePulse</strong><span>Shift Board</span></header>
+<section aria-live="polite">
+<h1 id="headline">Desk handoff</h1>
+<p id="message">Open an agent-status snapshot to see where work paused.</p>
+<div class="lane" id="claude"><strong>Claude Code</strong><span>Unavailable</span></div>
+<div class="lane" id="codex"><strong>Codex</strong><span>Unavailable</span></div>
+</section>
+<footer><input id="file" type="file" accept=".json,application/json"><label for="file">Open snapshot</label><button id="clear" hidden>Clear</button></footer>
+</main>
+<script>
+const providers = ["claude", "codex"];
+const file = document.querySelector("#file");
+const clear = document.querySelector("#clear");
+const message = document.querySelector("#message");
+const headline = document.querySelector("#headline");
+let revision = 0;
+
+function summarize(provider) {
+  if (!provider || !Array.isArray(provider.jobs)) return "Unavailable";
+  const labels = {error:"Error", waiting:"Waiting", working:"Working", done:"Done"};
+  for (const [state, label] of Object.entries(labels)) {
+    if (provider.jobs.some(job => job?.state === state)) return label;
+  }
+  return provider.active_count === 0 && !provider.jobs.length ? "Idle" : "Unavailable";
+}
+
+function draw(agents, caption) {
+  const states = providers.map(name => {
+    const state = summarize(agents?.[name]);
+    const lane = document.getElementById(name);
+    lane.dataset.state = state;
+    lane.querySelector("span").textContent = state;
+    return state;
+  });
+  headline.textContent = states.includes("Error") ? "Review an error" :
+    states.includes("Waiting") ? "Waiting for input" :
+    states.includes("Working") ? "Work in progress" : "Desk handoff";
+  message.textContent = caption;
+  clear.hidden = !agents;
+}
+
+file.addEventListener("change", async () => {
+  const selected = file.files[0];
+  if (!selected) return;
+  const current = ++revision;
+  file.value = "";
+  try {
+    if (selected.size > 262144) throw Error();
+    const snapshot = JSON.parse(await selected.text());
+    if (current !== revision) return;
+    if (snapshot?.v !== 2 || !snapshot.agents || typeof snapshot.agents !== "object" ||
+        Array.isArray(snapshot.agents) || !providers.some(name => name in snapshot.agents)) throw Error();
+    draw(snapshot.agents, "Saved snapshot · Open a newer file to update.");
+  } catch {
+    if (current === revision) draw(null, "Choose a VibePulse v2 agent-status JSON file under 256 KiB.");
+  }
+});
+clear.addEventListener("click", () => {
+  revision++;
+  draw(null, "Open an agent-status snapshot to see where work paused.");
+});
+</script>
+</html>

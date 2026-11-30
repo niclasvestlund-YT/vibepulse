@@ -2053,7 +2053,12 @@ class MacosServiceTests(unittest.TestCase):
             self.assertEqual(runner.calls[2][0], [
                 "launchctl", "bootstrap", "gui/501", str(plist_path)])
             if os.name != "nt":
-                self.assertEqual(plist_path.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(plist_path.stat().st_mode & 0o777, 0o600)
+                plist_path.chmod(0o644)
+                with self.assertRaisesRegex(service.ServiceConfigError, "owner-only"):
+                    service.install(repo_root=ROOT, python=Path(sys.executable),
+                                    plist_path=plist_path, home=root, validate_only=True,
+                                    run=FakeRunner([result()]))
 
     def test_install_retries_transient_launchd_bootstrap_failure(self):
         service = load_macos_service()

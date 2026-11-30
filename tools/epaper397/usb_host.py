@@ -7,6 +7,7 @@ model calls, relays, or command approvals. Run using the workspace .venv.
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import math
 from pathlib import Path
@@ -44,7 +45,7 @@ def get_json(url):
             return (
                 payload if isinstance(payload, dict) and payload.get("v") == 2 else None
             )
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 
@@ -279,7 +280,7 @@ def main():
         identified = False
         while time.monotonic() < deadline:
             line = usb.readline().decode("ascii", "replace").strip()
-            if HELLO in line:
+            if line == HELLO:
                 identified = True
                 break
             # One query per handshake. Repeating it for startup/old ACK lines
