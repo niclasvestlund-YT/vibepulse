@@ -359,10 +359,10 @@ previous page after two minutes.
 
 The computer service polls GitHub's public API and republishes a small, validated
 LAN payload. The ESP32 never talks to GitHub, and a GitHub timeout or rate
-limit cannot stall the Claude/Codex endpoints. Configure it with:
+limit cannot stall the Claude/Codex endpoints. After setting the panel address as described in the manual setup, run:
 
 ```
-python3 tools/tokenserver/tokenserver.py --github-repo owner/repository
+python3 tools/tokenserver/tokenserver.py --bind 0.0.0.0 --allow-panel "$VIBEPULSE_PANEL_IP" --github-repo owner/repository
 ```
 
 On Windows, persist the same source in Task Scheduler instead of relying on a
@@ -370,7 +370,7 @@ foreground shell:
 
 ```powershell
 .\tools\tokenserver\install-windows-task.ps1 `
-  -GithubRepo "owner/repository"
+  -PanelIp (Read-Host "Panel IPv4") -GithubRepo "owner/repository"
 ```
 
 Then open SETTINGS → LABS → MORE on the panel and enable **GITHUB PAGE**
@@ -435,7 +435,7 @@ swipeable strip, alongside GitHub — neither replaces the other.
 </table>
 
 ```
-python3 tools/tokenserver/tokenserver.py --claude-plan max5x --plan claude=100
+python3 tools/tokenserver/tokenserver.py --bind 0.0.0.0 --allow-panel "$VIBEPULSE_PANEL_IP" --claude-plan max5x --plan claude=100
 ```
 
 The equivalent persistent Windows setup is explicit per provider and never
@@ -443,7 +443,7 @@ guesses what you pay:
 
 ```powershell
 .\tools\tokenserver\install-windows-task.ps1 `
-  -ClaudePlan max5x -ClaudePlanCostUsd "100" `
+  -PanelIp (Read-Host "Panel IPv4") -ClaudePlan max5x -ClaudePlanCostUsd "100" `
   -CodexPlan pro -CodexPlanCostUsd "20"
 ```
 
@@ -479,26 +479,18 @@ same house when a relay is enabled, but it does have to run the tokenserver so
 there is something to publish. A phone hotspot is fine after it has been taught
 to the panel; captive portals and 5 GHz-only networks are not.
 
-The startup/doctor health check also guards Claude's saved usage credential.
-`GET /` exposes only `claudeCredential.status` and whole minutes remaining—
-never an access or refresh token—and warns 30 minutes before expiry. This
-matters because Claude Desktop can remain logged in after the separate
-credential readable by VibePulse has aged out; stale Fable data is never
-reported as current. Read that guard together with `claudeProbe` and the
-`/api/tokens` stale flags: a successful probe plus a fresh model-week flag
-means the current source is live even if the saved fallback is expired. That
-is a future recovery risk, not a reason to restart the tokenserver.
+Claude Code’s statusLine bridge is the primary Claude quota source. On macOS,
+confirm that Claude Code and VibePulse use the same account, then install the
+bridge with `python3 tools/vibepulse_setup.py statusline install --yes-single-account`.
+It retains the session and weekly windows and passes the input to your previous
+status line. Restart Claude Code and finish a turn to supply a sample.
+[StatusLine setup and verification](docs/agent-setup.md).
 
-Optionally, Claude Code itself can feed the quota: `python3
-tools/vibepulse_setup.py statusline install --yes-single-account` points
-Claude Code's `statusLine` at a small bridge that keeps the session and
-weekly windows Claude Code already hands that command, then runs the status
-line you had before. Each window is arbitrated against the OAuth probe
-(the later reset wins, within one window the higher figure), and while a
-fresh sample covers both windows the probe slows to every 30 minutes, so
-the shared rate-limit bucket is spent less. It asks you to confirm that Claude Code and the
-tokenserver use the same Claude account; see
-[docs/agent-setup.md](docs/agent-setup.md).
+The OAuth usage probe requires the explicit `--claude-oauth-probe` flag.
+With the default configuration, `GET /` reports `claudeProbe: disabled`
+and `claudeCredential.status: not_required`. When the probe is enabled,
+the saved-credential health check warns before expiry. Read the per-window
+stale flags in `/api/tokens` to see which readings the panel actually receives.
 
 Codex plugin `0.1.7` turns the trusted `SessionStart` hook into a real bounded
 health check. It reads only the two loopback JSON endpoints, follows no
@@ -746,14 +738,16 @@ host address, firewall, Task Scheduler, startup health, and recovery steps.
 
    ```
    python3 -m pip install -r requirements-discovery.txt
-   python3 tools/tokenserver/tokenserver.py
+   read -r VIBEPULSE_PANEL_IP  # enter the panel IPv4 from your router
+   export VIBEPULSE_PANEL_IP
+   python3 tools/tokenserver/tokenserver.py --bind 0.0.0.0 --allow-panel "$VIBEPULSE_PANEL_IP"
    ```
 
    Without that package the configured URL path works exactly as before.
 
-   On macOS, validate and install autostart from this durable checkout with
-   `python3 tools/vibepulse_macos_service.py validate` followed by the explicit
-   `install` command. It atomically rewrites and fully reloads the LaunchAgent,
+   For macOS autostart, stop the foreground server with Ctrl-C, then run
+   `python3 tools/vibepulse_macos_service.py install` from the same shell
+   and durable checkout. Check the installed service with `validate`. It atomically rewrites and fully reloads the LaunchAgent,
    retries launchd's short post-`bootout` race within a fixed bound, and keeps
    launchd from running a deleted PR worktree. Full details:
    [tools/tokenserver/README.md](tools/tokenserver/README.md).
@@ -1182,10 +1176,10 @@ by default; set `PYTHON_BIN` to point at a different 3.11+ interpreter.
 - **Windows for the tokenserver?** Yes. Claude Code has no
   keychain there, so `claude login` writes the same
   `{"claudeAiOauth": {...}}` record to
-  `%USERPROFILE%\.claude\.credentials.json` and the service reads it; the
+  `%USERPROFILE%\.claude\.credentials.json` and the opt-in OAuth probe can read it. The
   Codex app-server read and the single-probe lock no longer depend on
   macOS-only syscalls; state lives under `%LOCALAPPDATA%\VibePulse\`.
-  For autostart, run the shipped Task Scheduler installer from the repo root:
+  For autostart, set `VIBEPULSE_PANEL_IP` to the panel’s current IPv4 address, then run the shipped Task Scheduler installer from the repo root:
   `powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1`.
   It runs as your signed-in user, starts immediately, restarts on failure, and
   keeps interaction-provider choices in the tokenserver's saved config.

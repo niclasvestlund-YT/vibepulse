@@ -158,7 +158,6 @@ def _atomic_write(path: Path, payload):
             handle.write(encoded)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(temp_name, 0o644)
         os.replace(temp_name, path)
         temp_name = None
     finally:
@@ -204,6 +203,8 @@ def install(*, repo_root: Path, python: Path, plist_path: Path, home: Path,
         if _read_owned_plist(plist_path) != payload:
             raise ServiceConfigError(
                 "installed LaunchAgent does not match this checkout")
+        if plist_path.stat().st_mode & 0o077:
+            raise ServiceConfigError("installed LaunchAgent needs owner-only permissions; reinstall it")
         return payload
     domain = _launchd_domain()
     _atomic_write(plist_path, payload)

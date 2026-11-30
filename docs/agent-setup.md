@@ -206,8 +206,14 @@ encrypted interaction/status relay adds the pinned dependency in
 `requirements-interaction-relay.txt`; install it only when enabling that
 relay.
 
+For a LAN panel on macOS, enter the panel address from the router’s DHCP leases.
+A host-only test can use the command without network flags. On Windows use
+[the PowerShell instructions](windows-setup.md).
+
 ```sh
-python3 tools/tokenserver/tokenserver.py
+read -r VIBEPULSE_PANEL_IP
+export VIBEPULSE_PANEL_IP
+python3 tools/tokenserver/tokenserver.py --bind 0.0.0.0 --allow-panel "$VIBEPULSE_PANEL_IP"
 ```
 
 The computer must be on for the panel to receive fresh data. On the same LAN,
@@ -221,14 +227,14 @@ it does not publish agent activity or Needs You prompts.
 curl -s localhost:8737/ | python3 -m json.tool
 ```
 
-Read `claudeProbe` and `claudeLocalUsage` in that output. The first explains
-the authenticated source; the second explains whether Claude Desktops
-content-free local plan history safely keeps the general week fresh while a
-readable OAuth copy is expired:
+For the default Claude source, check `claudeStatusline` and the per-window stale
+flags in `/api/tokens`. Follow the statusLine setup below on macOS.
+`claudeProbe: disabled` and `claudeCredential.status: not_required` are
+expected. Credential diagnostics in the following table apply when the
+operator explicitly starts the service with `--claude-oauth-probe`.
 
-| `claudeProbe` | Meaning | What to do |
+| Optional OAuth probe | Meaning | What to do |
 |---|---|---|
-| `usage_http_200 + ok` | Working. Limits parsed. | Nothing |
 | `not_run` | Probe has not fired yet | Normally clears itself within seconds: the startup warmup calls `get_snapshot()`, which calls `get_limits()`, which starts the probe. If it persists, look for `the first scan produced no result` or `usage recompute crashed` in the server log — the warmup failed and the first `/api/tokens` request warms it instead, so make one. 240 s (`LIMITS_EVERY_S`) is the gap between *completed* probes, not a wait for the first |
 | `no_claude_oauth_token` | No Claude Desktop / Claude Code token found (on Windows: no `.credentials.json`) | Have them sign in to Claude Code on this computer |
 | `no_claude_oauth_token: keychain_no_entry` | macOS: the keychain has no `Claude Code-credentials` item for this account | Have them sign in to Claude Code on this computer |
@@ -332,9 +338,9 @@ Optional plan badges: `--claude-plan {pro,max5x,max20x}`, `--codex-plan
 For autostart on login, see [../tools/tokenserver/README.md](../tools/tokenserver/README.md).
 Treat the launchd plist, Codex plugin, MCP registration, and marketplace as four
 separate absolute-path integrations: setup being enabled is not enough. They
-must resolve to one clean, durable checkout. On macOS, use
-`python3 tools/vibepulse_macos_service.py validate` and then the explicit
-`install` command instead of copying a hardcoded plist between worktrees. The
+must resolve to one clean, durable checkout. On macOS, stop the foreground server, then run
+`python3 tools/vibepulse_macos_service.py install` from the same shell.
+Run `validate` to check the installed configuration. The
 installer reloads with `bootout` + `bootstrap`; then run doctor and smoke
 against the configured port and start a new Codex task. The smoke result must identify the expected live
 revision and source fingerprint; old log warnings are not new failures unless
@@ -345,8 +351,11 @@ isolation.
 
 ## Step 5 — end-to-end
 
-The screen polls every 30 seconds, so wait that long before judging. Then
-confirm with the user that real numbers replaced the dashes.
+Allow two panel polls. On the host, check `interactions.panel.status` in
+`GET /` for `ready`, then confirm a fresh reading on glass. If localhost
+works but panel contact stays `waiting`, compare the panel’s current DHCP
+address with the installed allowlist and check the host firewall. A manual
+loopback-only launch can pass the localhost check while the panel is offline.
 
 ## Needs You — answer Claude or Codex from the panel (optional)
 
@@ -441,7 +450,7 @@ offline networks, and blocked Worker domains still fall back to the computer.
 The service command remains plain:
 
 ```sh
-python3 tools/tokenserver/tokenserver.py
+python3 tools/tokenserver/tokenserver.py --bind 0.0.0.0 --allow-panel "$VIBEPULSE_PANEL_IP"
 ```
 
 It loads the saved choices. Do not put provider or detail switches into a
