@@ -35,6 +35,8 @@ It reads the existing VibePulse tokenserver: Claude/Codex weekly quota, reset
 time and agent activity. Unchanged values send a heartbeat instead of flashing
 the display; content changes use partial refresh, with periodic full cleanup.
 
+The [four-profile Folio edition](docs/epaper397-folio.md) adds rocker animations and keeps the last quota reading on the device.
+
 <p align="center"><img src="docs/img/epaper397/glass-quota.jpg" width="640" alt="Real owner photograph of VibePulse Paper showing a historical Codex quota"></p>
 
 *Physical pilot photograph (`paper-0.1.1`), with a historical reading.*
