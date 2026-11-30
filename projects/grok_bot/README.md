@@ -125,7 +125,7 @@ prints only pass/fail and timing; it does not claim device acceptance.
 
 ![Native 1024x600 idle view](docs/native-idle.png)
 
-This capture is rendered by the same LVGL UI sources as the firmware; it is not physical-panel acceptance.
+The idle home view is three columns — Claude Code, Codex and Grok — with Session and Week. Missing values show as Unavailable; the capture is rendered by the same LVGL UI sources as the firmware and is not physical-panel acceptance.
 
 The following **offline Speaking fixture** checks long-text clipping. It is not
 a live call or routine reply. The simulator accepts explicit fixture arguments
