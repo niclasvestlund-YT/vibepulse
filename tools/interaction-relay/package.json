@@ -19,5 +19,9 @@
     "typescript": "7.0.2",
     "vitest": "4.1.11",
     "wrangler": "4.124.0"
+  },
+  "overrides": {
+    "undici": "^7.30.5",
+    "sharp": "^0.35.5"
   }
 }
