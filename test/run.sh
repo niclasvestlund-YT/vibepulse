@@ -34,12 +34,15 @@ fi
 
 # Relay crypto stays an optional runtime dependency, but its security vectors
 # are part of the host gate once this repository is being developed/tested.
-if ! "$PYTHON_BIN" -c \
-  'import cryptography; raise SystemExit(0 if cryptography.__version__ == "49.0.0" else 1)' \
-  2>/dev/null
+# The expected version is read from the pin so the gate follows dependency bumps.
+CRYPTOGRAPHY_PIN=$(sed -n 's/^cryptography==\([^[:space:]]*\).*/\1/p' \
+  ../requirements-interaction-relay.txt)
+if [ -z "$CRYPTOGRAPHY_PIN" ] || ! "$PYTHON_BIN" -c \
+  'import sys, cryptography; raise SystemExit(0 if cryptography.__version__ == sys.argv[1] else 1)' \
+  "$CRYPTOGRAPHY_PIN" 2>/dev/null
 then
   printf '%s\n' \
-    'ERROR: De krypterade interaktionstesterna kräver cryptography 49.0.0.' \
+    "ERROR: De krypterade interaktionstesterna kräver cryptography ${CRYPTOGRAPHY_PIN:-(pin saknas i requirements-interaction-relay.txt)}." \
     'Kör från Torget-repots rot:' \
     '  .venv/bin/python -m pip install -r requirements-interaction-relay.txt' >&2
   exit 1
