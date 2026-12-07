@@ -10,6 +10,12 @@ static i2c_master_dev_handle_t pmu;
 static esp_err_t read_reg(uint8_t reg, uint8_t *value) {
     return i2c_master_transmit_receive(pmu,&reg,1,value,1,500);
 }
+esp_err_t panel_battery_present(int *present) {
+    uint8_t status;
+    esp_err_t result = read_reg(0x00, &status);
+    if (result == ESP_OK) *present = !!(status & (1 << 3));
+    return result;
+}
 static esp_err_t write_reg(uint8_t reg,uint8_t value) {
     uint8_t bytes[]={reg,value};
     return i2c_master_transmit(pmu,bytes,sizeof(bytes),500);
