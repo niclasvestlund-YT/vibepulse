@@ -17,5 +17,9 @@
     "@cloudflare/vitest-plugin": "1.0.0",
     "vitest": "4.1.11",
     "wrangler": "4.125.0"
+  },
+  "overrides": {
+    "undici": "^7.30.5",
+    "sharp": "^0.35.5"
   }
 }
