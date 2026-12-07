@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import http.client
 import json
 from pathlib import Path
 import struct
@@ -33,6 +34,11 @@ def source(value=14, observed=NOW, reset_minutes=1000, stale=False, snapshot_at=
 
 
 class SourcesAndRaster(unittest.TestCase):
+    def test_interrupted_http_response_is_unavailable(self):
+        with patch.object(host.urllib.request, "urlopen",
+                          side_effect=http.client.IncompleteRead(b"partial")):
+            self.assertIsNone(host.get_json("http://127.0.0.1:8737/api/tokens"))
+
     def test_missing_is_not_zero(self):
         self.assertIsNone(host.quota({}, "codex", NOW)[0])
         self.assertEqual(host.quota(source(0), "codex", NOW)[0], 0)
@@ -186,6 +192,22 @@ class RestartingUSB(FakeUSB):
 
 
 class LiveBridge(unittest.TestCase):
+    def test_startup_requires_the_complete_identity_line(self):
+        usb = FakeUSB()
+        # Force the deadline before the real greeting queued by the query.
+        usb.lines = [(host.HELLO + "0\n").encode()]
+        with (
+            tempfile.TemporaryDirectory() as state,
+            patch.object(sys, "argv", ["paper", "--once", "--state-dir", state]),
+            patch.object(host, "check_identity", return_value="/dev/synthetic"),
+            patch.object(host.serial, "Serial", return_value=usb),
+            patch.object(host.time, "monotonic", side_effect=[0, 1, 41]),
+            self.assertRaisesRegex(RuntimeError, "identity handshake failed"),
+        ):
+            host.main()
+        self.assertFalse(usb.frames)
+        self.assertTrue(usb.closed)
+
     def test_device_restart_repaints_even_the_constant_device_page(self):
         usb = RestartingUSB()
         with (

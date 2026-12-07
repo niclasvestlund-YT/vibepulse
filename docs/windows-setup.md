@@ -122,6 +122,7 @@ never guesses a subscription cost:
 
 ```powershell
 $VibePulseHost = @{
+  PanelIp = (Read-Host "Panel IPv4 address from your router")
   GithubRepo = "owner/repository"
   ClaudePlan = "max5x"
   ClaudePlanCostUsd = "100"
@@ -142,14 +143,14 @@ First verify the exact interpreter, checkout, and runtime construction of the
 ScheduledTasks action, trigger, and settings without changing Windows:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1 `
+& .\tools\tokenserver\install-windows-task.ps1 `
   -ValidateOnly @VibePulseHost
 ```
 
 Then install the signed-in user's scheduled task:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\tokenserver\install-windows-task.ps1 `
+& .\tools\tokenserver\install-windows-task.ps1 `
   @VibePulseHost
 Get-ScheduledTask -TaskName "VibePulse tokenserver" |
   Select-Object TaskName, State
