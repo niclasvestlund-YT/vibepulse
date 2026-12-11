@@ -1,0 +1,8 @@
+{
+  "openrouter": {
+    "status": "account_snapshot",
+    "checked_at": "2026-01-15T09:00:00+00:00",
+    "source": "Demo data",
+    "metrics": {"used": 6.35, "purchased": 20, "balance": 13.65}
+  }
+}

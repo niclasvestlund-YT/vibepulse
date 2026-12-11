@@ -1,0 +1,15 @@
+# Runtime state, your own artwork and generated firmware inputs never go into git.
+state/
+art/*
+!art/README.md
+demo-pages/
+__pycache__/
+firmware/art.bin
+firmware/offsets.h
+firmware/usage.h
+firmware/atelje_atlas.h
+firmware/data.S
+firmware/*.o
+firmware/*.elf
+firmware/*.bin
+host/*.png
