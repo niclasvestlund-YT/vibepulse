@@ -5,7 +5,7 @@ import json
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from paths import bot_shares_path
+from paths import art_profile, bot_shares_path
 from atelje_surface import (DAY_ACCENTS, DAY_GRAY, DAY_INK, GRAY, INK,
                             NIGHT_ACCENTS, PAPER, WHITE, display_label, lettering,
                             meter_value, stage, weekly_row, window_warning)
@@ -38,6 +38,9 @@ SILHOUETTES = (
      (932,208),(936,192),(938,181),(938,158),(935,142),(927,122),(913,101),(902,90),
      (886,78),(868,69),(844,63),(828,63)),
 )
+
+
+SILHOUETTES = tuple(tuple(map(tuple, s)) for s in art_profile().get('silhouettes', SILHOUETTES))
 
 
 SUBSCRIPTION_PHOTO_Y = 69

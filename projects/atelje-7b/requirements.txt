@@ -1,0 +1,6 @@
+# Host side: renderer, bridge and art pipeline. Python 3.11+.
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+scipy==1.18.1
+pyserial==3.5

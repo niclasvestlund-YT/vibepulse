@@ -1,6 +1,8 @@
-"""Pack the board fallback (art.bin, offsets.h, usage.h, atelje_atlas.h) from the saved readings, then the photo poses.
+"""Pack the firmware art: first-boot pages plus the idle-motion frames cut from the art set.
 
-Needs your own art in ATELJE_ART_DIR; see art/README.md."""
+Writes art.bin, offsets.h, usage.h and atelje_atlas.h to firmware/main/generated/. Uses the open art set
+in art-open/ unless ATELJE_ART_DIR points elsewhere (see art/README.md). Without a saved reading in
+ATELJE_STATE_DIR the first-boot pages use the demo fixtures."""
 import argparse
 import json
 from pathlib import Path
@@ -8,13 +10,14 @@ from pathlib import Path
 from atelje_atlas import export
 from service_panel import current_services
 from paths import ROOT, STATE
-from usage import create, jpeg, read
+from usage import create, demo_read, jpeg
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--output-dir', type=Path, default=ROOT / 'firmware')
+parser.add_argument('--output-dir', type=Path, default=ROOT / 'firmware' / 'main' / 'generated')
 destination = parser.parse_args().output_dir
 destination.mkdir(parents=True, exist_ok=True)
 snapshot = STATE / 'quota-snapshot.json'
-timestamp, windows = json.loads(snapshot.read_text()) if snapshot.is_file() else read()
+# The packed pages are only the first-boot fallback; the bridge replaces them on the first sync.
+timestamp, windows = json.loads(snapshot.read_text()) if snapshot.is_file() else demo_read()
 services = current_services()
 assets = []
 for daylight in (False, True):

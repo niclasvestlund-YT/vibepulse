@@ -4,6 +4,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from paths import art_profile
+
 
 def smoothstep(x):
     x = np.clip(x, 0.0, 1.0)
@@ -53,6 +55,9 @@ class ClaudeMotion:
             (96, 198), (71, 198), (65, 195), (63, 190),
             (63, 164), (65, 156), (71, 151), (96, 150),
         ], np.int32)
+        custom = art_profile().get('claude_outline')
+        if custom:
+            outline = np.array(custom, np.int32)
         outline -= np.array(self.box[:2], np.int32)
         self._silhouette = np.zeros((h, w), np.uint8)
         cv2.fillPoly(self._silhouette, [outline], 255, lineType=cv2.LINE_AA)

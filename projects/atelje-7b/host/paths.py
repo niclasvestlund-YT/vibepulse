@@ -1,7 +1,7 @@
 """Where Ateljé reads and writes files. Every location can be overridden.
 
 ATELJE_STATE_DIR   runtime state (lock, saved readings, SQLite, preview pages). Default: ./state
-ATELJE_ART_DIR     your own artwork, logos and stage photo (never committed). Default: ./art
+ATELJE_ART_DIR     artwork set: stage, optional light stage, logos, profile.json. Default: ./art-open (MIT)
 ATELJE_FONT_DIR    extra font directory searched first (os.pathsep separated)
 ATELJE_SERIAL_PORT serial port of the board, for example /dev/cu.usbmodemXXXX or COM5
 ATELJE_DEMO=1      use the made-up readings in ./fixtures and neutral placeholder art
@@ -15,10 +15,19 @@ ROOT = HOST.parent
 FIXTURES = ROOT / 'fixtures'
 DEMO = os.environ.get('ATELJE_DEMO') == '1'
 STATE = Path(os.environ.get('ATELJE_STATE_DIR', ROOT / 'state'))
-ART = Path(os.environ.get('ATELJE_ART_DIR', ROOT / 'art'))
+ART = Path(os.environ.get('ATELJE_ART_DIR', ROOT / 'art-open'))
 REPO = Path(os.environ.get('VIBEPULSE_REPO', ROOT.parents[1]))
 SERIAL_PORT = os.environ.get('ATELJE_SERIAL_PORT', '')
 STATE.mkdir(parents=True, exist_ok=True)
+
+
+def art_profile():
+    """Figure geometry for the active art set. Missing keys fall back to the built-in values."""
+    import json
+    try:
+        return json.loads((ART / 'profile.json').read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def bot_shares_path():

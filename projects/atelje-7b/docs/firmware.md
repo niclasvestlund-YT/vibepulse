@@ -1,47 +1,54 @@
 # Firmware
 
-`firmware/workroom.c` is an LVGL application for the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B. It does not
-include Waveshare source. It is compiled with the compile flags of, and linked against, a finished build of
-Waveshare's own example. `firmware/atelje_audio.h` is a synthesized "knock" sound played through the board's
-ES8311 codec when Codex is waiting for you.
+`firmware/` is a standard ESP-IDF project for the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B. The board support comes from
+Waveshare's BSP component on the Espressif component registry; no Waveshare source is copied into this repository.
 
-The author built it on macOS with ESP-IDF 5.5. This procedure is **unverified on other setups**.
+## Versions (verified build, Linux)
+
+| Part | Version |
+|---|---|
+| ESP-IDF | v5.5.5 |
+| Target | esp32p4, Rev 3.0 minimum (`CONFIG_ESP32P4_REV_MIN_300`) |
+| `waveshare/esp32_p4_wifi6_touch_lcd_7b` | 3.0.1 |
+| `lvgl/lvgl` | 9.5.0 |
+| `espressif/esp_new_jpeg` | 1.0.2 |
+| everything else | see `firmware/dependencies.lock` |
+
+The BSP and LVGL pins and most of `sdkconfig.defaults` follow Waveshare's `examples/esp-idf/08_lvgl_display_panel`
+at commit `452e998af0fdf200f9ce154efb1f5509854b8b6b` of
+<https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B> (Apache-2.0). You do not need to clone that repository.
+
+## Build
+
+```sh
+. ~/esp/esp-idf-v5.5.5/export.sh
+cd projects/atelje-7b
+.venv/bin/python firmware/build.py [--art-dir DIR] [--flash PORT] [--skip-art]
+```
+
+Or by hand:
+
+```sh
+.venv/bin/python host/pack_usage.py        # writes firmware/main/generated/
+cd firmware && idf.py set-target esp32p4 && idf.py build
+```
+
+`main/CMakeLists.txt` stops with a clear message if `main/generated/art.bin` is missing.
+Outputs: `firmware/build/workroom.bin` (the app, which includes `art.bin`), `build/bootloader/bootloader.bin`,
+`build/partition_table/partition-table.bin`. Partitions: NVS, PHY, and a 12 MB factory app at `0x10000`
+(room for bigger art sets than the open one).
+
+## Flash
+
+Not verified on hardware for this version. See README step 5 for the exact `idf.py` and `esptool` commands.
 
 ## What the firmware does
 
-* Holds 22 JPEG pages (11 per theme) in PSRAM, decoded on demand, and handles touch navigation, the theme switch and the Home button.
-* Serial protocol over USB serial/JTAG, newline separated. The reply to `?` is a `WORKROOM ...` line that advertises capabilities:
+* Holds 22 JPEG pages (11 per theme) in PSRAM, decoded on demand, and handles touch navigation, the theme switch
+  (saved in NVS) and the Home button.
+* Plays idle motion of the three figures from pre-cut JPEG frames (`atelje_atlas.h` describes the groups).
+* Serial protocol over USB serial/JTAG, newline separated. The reply to `?` is a `WORKROOM ...` line that advertises
   `USAGE7B`, `ATELJE1`, `SERV22`, `PULL22`, `ATTN1`, `KNOCK1`, `SNAP1`.
-* `SYNC22`, `PAGE22` / `PULL22` and `COMMIT22` upload a new page set. `ATTENTION <provider> <lease_ms>` shows a banner for a lease. `KNOCK` plays the knock. `SNAPSHOT <lease_ms>` (at most 180 s) shows a "Saved reading" label while the bridge is displaying a saved rather than a live reading.
-
-## Build steps
-
-1. Get Waveshare's example (Apache-2.0):
-
-   ```sh
-   git clone https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B.git
-   cd ESP32-P4-WIFI6-Touch-LCD-7B/examples/esp-idf/08_lvgl_display_panel
-   idf.py set-target esp32p4 && idf.py build
-   ```
-
-   Follow Waveshare's README for ESP-IDF 5.5 installation and component fetching.
-2. Generate the art blob and headers from your own art (`art/README.md`), from `projects/atelje-7b`:
-
-   ```sh
-   ATELJE_ART_DIR=/path/to/your/art python host/pack_usage.py
-   ```
-
-   This writes `firmware/art.bin`, `offsets.h`, `usage.h` and `atelje_atlas.h` (all git-ignored).
-3. Relink with the example's toolchain:
-
-   ```sh
-   export ATELJE_REFERENCE_BUILD=/path/to/08_lvgl_display_panel/build
-   export ATELJE_REFERENCE_SOURCE=main.c      # the example source whose compile command is reused
-   python firmware/build.py                   # needs ninja and esptool on PATH / in the venv
-   ```
-
-   Output: `firmware/workroom.bin`.
-4. Flash `workroom.bin` to the app partition of your board with `esptool` or `idf.py flash`, using the offset of
-   the example's app partition. Back up the board's flash first (`esptool read_flash`) so you can restore it.
-
-No firmware binary is distributed with this repository.
+* `SYNC22`, `PAGE22` / `PULL22` and `COMMIT22` upload a new page set. `ATTENTION <provider> <lease_ms>` shows a banner
+  for a lease. `KNOCK` plays the knock through the ES8311 codec. `SNAPSHOT <lease_ms>` (at most 180 s) shows a
+  "Saved reading" label while the bridge displays a saved rather than a live reading.

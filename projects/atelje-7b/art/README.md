@@ -1,20 +1,22 @@
-# Your artwork goes here
+# Using your own art
 
-This folder is intentionally empty. Everything in it is ignored by git.
-Without it the renderer uses neutral placeholders (see `host/demo_art.py`).
+By default Ateljé uses the open art set in `../art-open/`. To use your own, make a folder (this one is
+git-ignored, or use any path) and point `ATELJE_ART_DIR` at it, or pass `--art-dir` to `firmware/build.py`.
 
-Set `ATELJE_ART_DIR` to use a different folder.
+| File | Needed | Used for |
+|---|---|---|
+| `atelje-stage.png` | yes | 1024x312 stage behind the three figures on the home page, and the source of every motion frame |
+| `atelje-light-stage.png` | no | light-theme variant; `host/make_open_art.py` shows how the open set makes one |
+| `profile.json` | recommended | figure outlines: `claude_outline`, `codex_contour`, `silhouettes` (see `art-open/profile.json`) |
+| `logos/<key>.png` | no | white-on-transparent service marks; keys `claude`, `codex`, `grok`, `openai`, `openrouter`, `github`, `vercel`, `elevenlabs` |
+| `logos/<name>-wordmark-dark.png`, `-light.png` | no | wordmarks for `openrouter`, `vercel`, `elevenlabs` |
 
-| File | Used for |
-|---|---|
-| `atelje-stage.png` | 1024x312 photograph or illustration shown behind the three agent figures on the home page |
-| `atelje-light-stage.png` | optional light-theme variant of the same stage |
-| `logos/<key>.png` | white-on-transparent mark per service. Keys: `claude`, `codex`, `grok`, `openai`, `openrouter`, `github`, `vercel`, `elevenlabs` |
-| `logos/<name>-wordmark-dark.png`, `<name>-wordmark-light.png` | wordmarks for `openrouter`, `vercel`, `elevenlabs` |
+The motion code expects the three figures roughly where the open set has them:
 
-The firmware photo-motion atlas (`host/atelje_atlas.py` and the `atelje_*` figure classes) cuts frames out of
-`atelje-stage.png` at hard-coded coordinates, so it only works with a stage photograph laid out like the
-author's: three figures centred at about x = 192, 512 and 832. The placeholder stage in `demo_art.py` is not
-suitable input for it.
+* left figure on two feet inside x 45 to 343, feet near y 270, eyes centred at (140, 145) and (247, 145);
+* middle figure inside x 356 to 675, resting near y 281;
+* right figure a ball centred at (830.5, 170.5) with radius about 108, eyes inside (796, 115, 848, 181) and (847, 93, 899, 157).
 
-Check the owner's brand guidelines before you use any third-party mark.
+Easiest start: copy `art-open/`, edit `host/make_open_art.py` or paint over its stage, and regenerate the
+outlines. Missing logos fall back to neutral placeholders. If you use a third-party mark or character, check its
+owner's brand guidelines first.

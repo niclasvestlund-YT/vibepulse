@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import time
@@ -22,7 +23,7 @@ PORT = Path(serial_port())
 
 
 def users(path):
-    result = subprocess.run(["/usr/sbin/lsof", "-nP", "-t", "--", str(path)],
+    result = subprocess.run([shutil.which("lsof") or "lsof", "-nP", "-t", "--", str(path)],
                             capture_output=True, text=True)
     if result.returncode not in (0, 1) or result.stderr.strip():
         raise SystemExit(f"Could not check which process uses {path}.")

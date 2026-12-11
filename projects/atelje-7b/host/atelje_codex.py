@@ -3,6 +3,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from paths import art_profile
+
 
 class CodexMotion:
     box = (356, 25, 675, 300)
@@ -21,6 +23,7 @@ class CodexMotion:
                    (505,281),(491,276),(474,274),(455,273),(441,269),
                    (424,258),(414,247),(405,231),(402,213),(403,198),
                    (392,185),(385,170)]
+        contour = art_profile().get('codex_contour', contour)
         self.silhouette = np.zeros((h,w),np.uint8)
         vertices = np.array(contour,np.int32)-np.array(self.box[:2],np.int32)
         cv2.fillPoly(self.silhouette,[vertices],255,lineType=cv2.LINE_AA)
