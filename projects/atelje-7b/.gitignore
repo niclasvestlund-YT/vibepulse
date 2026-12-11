@@ -1,0 +1,13 @@
+# Runtime state, your own artwork and build output never go into git.
+state/
+art/*
+!art/README.md
+demo-pages/
+__pycache__/
+.venv/
+firmware/main/generated/
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+host/*.png

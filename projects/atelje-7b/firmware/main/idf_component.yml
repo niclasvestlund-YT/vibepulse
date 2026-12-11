@@ -1,0 +1,11 @@
+## BSP and LVGL use the same pins as Waveshare's 08_lvgl_display_panel example at the commit
+## named in docs/firmware.md. dependencies.lock records the exact resolved versions.
+dependencies:
+  idf: ">=5.5.5"
+  waveshare/esp32_p4_wifi6_touch_lcd_7b:
+    version: "==3.0.1"
+  lvgl/lvgl:
+    version: "==9.5.0"
+    public: true
+  espressif/esp_new_jpeg:
+    version: "==1.0.2"

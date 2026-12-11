@@ -1,0 +1,15 @@
+Licence notice for the images in this folder (art-niclas/)
+
+The stage scene and photo in these images: © 2026 Niclas Vestlund. All rights reserved, except permission to
+use it unmodified for personal, non-commercial builds of this project.
+
+The characters shown in the stage are not Niclas Vestlund's. They are based on the Claude Code, Codex and Grok
+mascots and brands, which belong to Anthropic, OpenAI and xAI respectively. They are included here for
+personal, non-commercial use only. All rights to those characters, names and marks belong to their owners.
+This project is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or xAI.
+
+The files in this folder are not covered by the MIT licence that applies to the code of this project (see
+../LICENSE). You may not redistribute the images on their own, modify them, or use them commercially without
+permission from the respective rights holders.
+
+For a fully free, MIT-licensed build, use the open art set instead: ATELJE_ART=open (see ../art-open/).

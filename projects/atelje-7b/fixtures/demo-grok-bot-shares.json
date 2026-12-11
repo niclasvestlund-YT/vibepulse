@@ -1,0 +1,8 @@
+{
+  "_note": "Made-up example bots and shares. Not from any real account.",
+  "reported_at": "2026-01-15T09:00:00+00:00",
+  "source": "Demo data: example bots",
+  "shares": [["Docs helper", 24], ["Video editor", 19], ["Planner", 17], ["Inbox triage", 13],
+             ["Research", 10], ["Code review", 8], ["Release notes", 6], ["Night watch", 3]],
+  "avatars": {}
+}

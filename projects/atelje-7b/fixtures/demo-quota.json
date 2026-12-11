@@ -1,0 +1,6 @@
+{
+  "_note": "Made-up demo readings. [window label, percent used, minutes until reset]. Not from any real account.",
+  "claude": [["Weekly", 42, 3600], ["Session", 18, 205], ["Model weekly", 27, 3600]],
+  "codex": [["Weekly", 31, 5400], ["Session", 9, 160]],
+  "grok": [["Team weekly", 12, 6800]]
+}
