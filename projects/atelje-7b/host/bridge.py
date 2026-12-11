@@ -3,7 +3,7 @@ from time import monotonic,sleep,time
 import fcntl,serial,zlib,logging,json,os,tempfile,sqlite3
 from threading import Thread
 from usage import read,create,jpeg,W
-from paths import serial_port
+from paths import serial_port,DEMO
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(message)s')
 class PageRetry(IOError):
  pass
@@ -188,8 +188,7 @@ def send(s,pages,checkpoint=None):
 if __name__=='__main__':
  lock=(W/'usage-bridge.lock').open('w');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  from service_panel import refresh_services
- from paths import DEMO
- if not DEMO:Thread(target=refresh_services,daemon=True).start()
+Thread(target=refresh_services,daemon=True).start()
  s=None
  next_pages=0
  snapshot=W/'quota-snapshot.json'
@@ -228,7 +227,7 @@ if __name__=='__main__':
      confirm_snapshot(s,as_of)
      if snapshot_lease(as_of) and any(value is not None and not stale for slots in w for _,value,_,_,stale in slots):
       last_quota=(t,w)
-      save_quota_snapshot(W/'quota-snapshot.json',last_quota)
+      if not DEMO:save_quota_snapshot(W/'quota-snapshot.json',last_quota)  # demo fixtures never overwrite real saved quotas
     next_pages=monotonic()+max(5,60-(time()-render_at))
   except Exception as e:
    logging.warning('Panel unavailable: %s',e)
