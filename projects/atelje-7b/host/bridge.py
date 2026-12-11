@@ -188,7 +188,7 @@ def send(s,pages,checkpoint=None):
 if __name__=='__main__':
  lock=(W/'usage-bridge.lock').open('w');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  from service_panel import refresh_services
-Thread(target=refresh_services,daemon=True).start()
+ if not DEMO:Thread(target=refresh_services,daemon=True).start()
  s=None
  next_pages=0
  snapshot=W/'quota-snapshot.json'
