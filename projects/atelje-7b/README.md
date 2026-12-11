@@ -6,17 +6,26 @@ A small Python bridge on your computer reads the numbers, renders the pages as J
 pushes them to the board over USB. The board keeps the pages in PSRAM and handles touch,
 theme switching, little idle animations of the three figures and an attention banner on its own.
 
-![Ateljé rendered with demo data and the open art set](docs/preview-demo.png)
+![Ateljé rendered with demo data](docs/preview-demo.png)
 
-The picture is rendered from made-up demo data (`fixtures/`) with the open art set in `art-open/`:
-three original figures (Loaf, Pebble and Moss) drawn by `host/make_open_art.py`. **Nothing in it comes
-from a real account**, and no third-party logo or character is included. See [NOTICE.md](NOTICE.md).
+The picture is rendered from made-up demo data (`fixtures/`). **Nothing in it comes from a real account**,
+and the service logos are neutral placeholders.
+
+### Two art sets, two licences
+
+| Set | Folder | Licence | Select |
+|---|---|---|---|
+| Niclas's art: the clay crab, the glass cloud and the white ball from the original build | `art-niclas/` | **Not MIT.** © Niclas Vestlund, all rights reserved except use, unmodified, for personal non-commercial builds of this project. The characters are fan-style nods to Claude Code, Codex and Grok, not affiliated with or endorsed by Anthropic, OpenAI or xAI | default |
+| Open art: Loaf, Pebble and Moss, drawn by `host/make_open_art.py` | `art-open/` | MIT | `ATELJE_ART=open` |
+
+For a fully MIT build, set `ATELJE_ART=open` (or `--art open` for `firmware/build.py`) before every step below.
+Your own art: `ATELJE_ART_DIR=/path` (see [art/README.md](art/README.md)). Details in [NOTICE.md](NOTICE.md).
 
 ## What was verified, and where
 
 | Step | Status |
 |---|---|
-| Host setup, tests, demo render, open-art generation, art packing | Verified on Linux (Debian, x86_64, Python 3.13) |
+| Host setup, tests, demo render, art packing with both art sets | Verified on Linux (Debian, x86_64, Python 3.13) |
 | Firmware build with ESP-IDF **v5.5.5** (`firmware/build.py`) | Verified on Linux. Output: `workroom.bin`, about 3.6 MB |
 | Flashing a board, running the firmware, touch | **Not verified** for this cleaned version (no board attached to the build machine) |
 | Bridge talking to a real board, macOS or Linux | **Not verified** for this cleaned version. The protocol code is unchanged from the author's working Mac setup |
@@ -99,7 +108,7 @@ This does three things:
    LVGL 9.5.0 and esp_new_jpeg 1.0.2, as locked in `firmware/dependencies.lock`.
 3. `idf.py build`. Result: `firmware/build/workroom.bin`. `art.bin` is linked into it.
 
-Your own art: `.venv/bin/python firmware/build.py --art-dir /path/to/your-art` (see [art/README.md](art/README.md)).
+Other art: `--art open` for the MIT set, or `--art-dir /path/to/your-art` (see [art/README.md](art/README.md)).
 More detail in [docs/firmware.md](docs/firmware.md).
 
 ## 5. Flash (not verified on hardware for this version)
@@ -147,7 +156,8 @@ repository root: `python3 tools/tokenserver/tokenserver.py` (serves `127.0.0.1:8
 |---|---|
 | `ATELJE_SERIAL_PORT` | Serial port of the board (required for the bridge) |
 | `ATELJE_STATE_DIR` | Runtime state: lock, saved readings, SQLite, preview pages (default `./state`) |
-| `ATELJE_ART_DIR` | Art set (default `./art-open`) |
+| `ATELJE_ART` | Bundled art set: `niclas` (default, not MIT) or `open` (MIT) |
+| `ATELJE_ART_DIR` | Any art folder; overrides `ATELJE_ART` |
 | `ATELJE_FONT_DIR` | Extra font directory, searched first |
 | `ATELJE_TZ` | Time zone for timestamps (default `UTC`) |
 | `ATELJE_DEMO=1` | Use the fixtures instead of live data |
@@ -171,7 +181,8 @@ The bridge asks the board what it supports (`?`), uploads 22 JPEG pages with `SY
 |---|---|
 | `host/` | Renderer, USB bridge, billing readers, art pipeline (`make_open_art.py`, `atelje_atlas.py`, `pack_usage.py` and the per-figure motion modules), tests |
 | `firmware/` | ESP-IDF project: `main/workroom.c` (LVGL app), `main/atelje_audio.h` (synthesized knock), `build.py`, pinned components |
-| `art-open/` | The open art set (MIT): stage, light stage, `profile.json` with the figure outlines |
+| `art-niclas/` | Default art set (not MIT, see its `LICENSE`): stage and light stage; the motion code carries its outlines |
+| `art-open/` | Open art set (MIT): stage, light stage, `profile.json` with the figure outlines |
 | `art/` | Put your own art set here or anywhere else (git-ignored) |
 | `fixtures/` | Made-up demo data |
 | `docs/` | Firmware notes, data sources, demo screenshots |
@@ -180,4 +191,5 @@ No firmware binary is committed. A GitHub release could carry `workroom.bin` for
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE), including the open art set. Third-party notes are in [NOTICE.md](NOTICE.md).
+The code, the fixtures and `art-open/` are MIT, see [LICENSE](LICENSE). **`art-niclas/` is not MIT**: see
+[art-niclas/LICENSE](art-niclas/LICENSE). Third-party notes are in [NOTICE.md](NOTICE.md).

@@ -1,6 +1,6 @@
 # Using your own art
 
-By default Ateljé uses the open art set in `../art-open/`. To use your own, make a folder (this one is
+Ateljé uses `../art-niclas/` by default and `../art-open/` with `ATELJE_ART=open`. To use your own, make a folder (this one is
 git-ignored, or use any path) and point `ATELJE_ART_DIR` at it, or pass `--art-dir` to `firmware/build.py`.
 
 | File | Needed | Used for |

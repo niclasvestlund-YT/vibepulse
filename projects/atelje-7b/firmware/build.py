@@ -4,7 +4,8 @@
     .venv/bin/python firmware/build.py         # run with the host venv (Pillow, NumPy, OpenCV, SciPy)
 
 Options:
-    --art-dir DIR    use your own art set instead of art-open/ (same as ATELJE_ART_DIR)
+    --art {niclas,open}  bundled art set (same as ATELJE_ART; default niclas, which is not MIT)
+    --art-dir DIR    use your own art folder (same as ATELJE_ART_DIR)
     --flash PORT     flash bootloader, partition table and app to the board on PORT afterwards
     --skip-art       reuse firmware/main/generated/ as it is
 
@@ -38,12 +39,15 @@ def run(args, **kwargs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--art', choices=('niclas', 'open'))
     parser.add_argument('--art-dir', type=Path)
     parser.add_argument('--flash', metavar='PORT')
     parser.add_argument('--skip-art', action='store_true')
     options = parser.parse_args()
     idf = idf_command()
     env = dict(os.environ)
+    if options.art:
+        env['ATELJE_ART'] = options.art
     if options.art_dir:
         env['ATELJE_ART_DIR'] = str(options.art_dir.resolve())
     if not options.skip_art:

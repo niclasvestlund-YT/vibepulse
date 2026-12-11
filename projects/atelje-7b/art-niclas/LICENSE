@@ -1,0 +1,14 @@
+Artwork licence for the files in this folder (art-niclas/)
+
+Artwork © 2026 Niclas Vestlund. All rights reserved, except permission to use it unmodified
+for personal, non-commercial builds of this project.
+
+Not covered by the MIT licence that applies to the rest of this project (see ../LICENSE).
+You may not redistribute the images on their own, modify them, or use them commercially
+without written permission from the author.
+
+The characters are fan-style nods to Claude Code, Codex and Grok. They are not affiliated
+with, sponsored by or endorsed by Anthropic, OpenAI or xAI. The names and marks of those
+products belong to their owners.
+
+For a fully MIT-licensed build, use the open art set instead: ATELJE_ART=open (see ../art-open/).

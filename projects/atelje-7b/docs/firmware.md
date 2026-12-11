@@ -23,7 +23,7 @@ at commit `452e998af0fdf200f9ce154efb1f5509854b8b6b` of
 ```sh
 . ~/esp/esp-idf-v5.5.5/export.sh
 cd projects/atelje-7b
-.venv/bin/python firmware/build.py [--art-dir DIR] [--flash PORT] [--skip-art]
+.venv/bin/python firmware/build.py [--art niclas|open] [--art-dir DIR] [--flash PORT] [--skip-art]
 ```
 
 Or by hand:
