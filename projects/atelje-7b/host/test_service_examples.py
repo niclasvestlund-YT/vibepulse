@@ -20,11 +20,11 @@ class ServiceExamplesTest(unittest.TestCase):
         self.path = Path(temp.name) / 'settings.json'
         self.settings = {
             'enabled': True,
-            'openai_api': {'spend': 8.42},
-            'anthropic_api': {'spend': 14.76},
-            'github': {'used_minutes': 428, 'net_cost_usd': 0},
-            'vercel': {'transfer_gb': 12.6},
-            'elevenlabs': {'used': 24800, 'limit': 100000},
+            'openai_api': {'spend': 5.17},
+            'anthropic_api': {'spend': 22.95},
+            'github': {'used_minutes': 1370, 'net_cost_usd': 0},
+            'vercel': {'transfer_gb': 3.4},
+            'elevenlabs': {'used': 61300, 'limit': 100000},
         }
         self.path.write_text(json.dumps(self.settings))
         # January already in Stockholm, still December for the reporting APIs.
@@ -40,11 +40,11 @@ class ServiceExamplesTest(unittest.TestCase):
         result = self.display(readings)
         self.assertEqual(readings,before)
         self.assertEqual(result['github']['state'],'example')
-        self.assertEqual(result['github']['metrics']['used_minutes'],428)
+        self.assertEqual(result['github']['metrics']['used_minutes'],1370)
         self.assertTrue({'observed_at','fetched_at','checked_at','reason','source'}.isdisjoint(result['github']))
         result['github']['metrics']['used_minutes'] = 42
         self.assertEqual(readings,before)
-        self.assertEqual(self.display(readings)['github']['metrics']['used_minutes'],428)
+        self.assertEqual(self.display(readings)['github']['metrics']['used_minutes'],1370)
 
     def test_genuine_zero_partial_and_old_values_win_without_filling_missing_fields(self):
         readings = {
@@ -82,11 +82,11 @@ class ServiceExamplesTest(unittest.TestCase):
             self.assertNotIn('reset_at',result[provider]['metrics'])
         credits = result['elevenlabs']['metrics']
         self.assertEqual(credits['used']+credits['remaining'],credits['limit'])
-        self.assertEqual(credits['remaining'],75200)
+        self.assertEqual(credits['remaining'],38700)
         self.assertEqual(credits['reset_at'],reset)
         self.settings['elevenlabs'] = {'used':100001,'limit':100000}
         self.settings['openai_api'] = {'spend':True}
-        self.settings['github'] = {'used_minutes':428,'net_cost_usd':-1}
+        self.settings['github'] = {'used_minutes':1370,'net_cost_usd':-1}
         self.path.write_text(json.dumps(self.settings))
         rejected = self.display({})
         for key in ('elevenlabs','openai_api','github'):
@@ -112,7 +112,7 @@ class ServiceExamplesTest(unittest.TestCase):
                 seen.clear()
                 home(self.as_of,windows,rows,light,self.as_of)
                 home_labels = [word for y,word in seen if y>=496]
-                for prefix in ('$8.42','$14.76','428 min','12.6 GB','24,800 credits'):
+                for prefix in ('$5.17','$22.95','1,370 min','3.4 GB','61,300 credits'):
                     self.assertTrue(any(word.startswith(prefix) for word in home_labels),prefix)
                 self.assert_no_claims(home_labels)
                 for index,provider in enumerate(PROVIDERS,3):

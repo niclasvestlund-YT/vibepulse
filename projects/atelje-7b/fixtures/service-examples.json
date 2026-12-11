@@ -1,8 +1,8 @@
 {
   "enabled": true,
-  "openai_api": {"spend": 8.42},
-  "anthropic_api": {"spend": 14.76},
-  "github": {"used_minutes": 428, "net_cost_usd": 0},
-  "vercel": {"transfer_gb": 12.6},
-  "elevenlabs": {"used": 24800, "limit": 100000}
+  "openai_api": {"spend": 5.17},
+  "anthropic_api": {"spend": 22.95},
+  "github": {"used_minutes": 1370, "net_cost_usd": 0},
+  "vercel": {"transfer_gb": 3.4},
+  "elevenlabs": {"used": 61300, "limit": 100000}
 }
