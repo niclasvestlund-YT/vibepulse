@@ -21,6 +21,8 @@ from a real account**, and no third-party logo or character is included. See [NO
 | Flashing a board, running the firmware, touch | **Not verified** for this cleaned version (no board attached to the build machine) |
 | Bridge talking to a real board, macOS or Linux | **Not verified** for this cleaned version. The protocol code is unchanged from the author's working Mac setup |
 | Firmware build or host setup on macOS / Windows | Not verified. Windows is not supported by the bridge (`fcntl`) |
+| `Makefile` targets | Not run (the build machine has no `make`); each target wraps a command above that was verified |
+| Clean checkout | Verified: fresh clone of this branch, the steps below, firmware built with no manual edits |
 
 ## 1. Hardware
 
