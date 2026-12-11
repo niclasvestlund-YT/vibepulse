@@ -15,10 +15,10 @@ and the service logos are neutral placeholders.
 
 | Set | Folder | Licence | Select |
 |---|---|---|---|
-| Niclas's art: the clay crab, the glass cloud and the white ball from the original build | `art-niclas/` | **Not MIT.** © Niclas Vestlund, all rights reserved except use, unmodified, for personal non-commercial builds of this project. The characters are fan-style nods to Claude Code, Codex and Grok, not affiliated with or endorsed by Anthropic, OpenAI or xAI | default |
+| The original art from the reel: the clay crab, the glass cloud and the white ball on the stage | `art-niclas/` | **Not MIT.** Stage scene and photo: © Niclas Vestlund, personal non-commercial use. The characters are based on the Claude Code, Codex and Grok mascots and brands, which belong to Anthropic, OpenAI and xAI respectively; included for personal, non-commercial use only; not affiliated with or endorsed by them | default |
 | Open art: Loaf, Pebble and Moss, drawn by `host/make_open_art.py` | `art-open/` | MIT | `ATELJE_ART=open` |
 
-For a fully MIT build, set `ATELJE_ART=open` (or `--art open` for `firmware/build.py`) before every step below.
+For a fully free, MIT-licensed build, set `ATELJE_ART=open` (or `--art open` for `firmware/build.py`) before every step below.
 Your own art: `ATELJE_ART_DIR=/path` (see [art/README.md](art/README.md)). Details in [NOTICE.md](NOTICE.md).
 
 ## What was verified, and where
