@@ -38,14 +38,15 @@ def read():
  if DEMO:return demo_read()
  try:from tools.epaper397.folio_host import grok
  except ImportError:grok=lambda:None
- d=json.load(urllib.request.urlopen('http://127.0.0.1:8737/api/tokens',timeout=4))
+ d=json.load(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8737/api/tokens',
+  headers={'X-VibePulse-Accepts':'usage-totals'}),timeout=4))
  t=datetime.fromisoformat(d['at']).timestamp()
  def slot(k,label):
   n=d.get(k+'Pct');m=d.get(k+'ResetMin')
   return (label,max(0,100-n) if valid(n) else None,t+60*m if isinstance(m,(float,int)) and m>=0 else None,d.get(k+'ObservedAt'),bool(d.get(k+'Stale')))
  try:g=grok()
  except (KeyError,OSError,TypeError,ValueError):g=None
- return t,[[slot('claudeWeek','Weekly'),slot('claudeSession','Session'),slot('claudeModelWeek',d.get('claudeModelWeekLabel','Model week').replace(' · WEEK',' weekly').title())],[slot('codexWeek','Weekly'),slot('codexSession','Session')],[('Team weekly',100-g[1] if g and valid(g[1]) else None,g[2] if g else None,g[3] if g else None,False)]]
+ return t,[[slot('claudeWeek','Weekly'),slot('claudeSession','Session'),slot('claudeModelWeek',(d.get('claudeModelWeekLabel') or 'Model week').replace(' · WEEK',' weekly').title())],[slot('codexWeek','Weekly'),slot('codexSession','Session')],[('Team weekly',100-g[1] if g and valid(g[1]) else None,g[2] if g else None,g[3] if g else None,False)]]
 FONT_DIRS=[Path(p) for p in os.environ.get('ATELJE_FONT_DIR','').split(os.pathsep) if p]+[
  Path('/System/Library/Fonts/Supplemental'),Path('/System/Library/Fonts'),
  REPO/'tools/epaper397/fonts',Path('/usr/share/fonts/truetype/dejavu'),Path('C:/Windows/Fonts')]

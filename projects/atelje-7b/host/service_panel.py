@@ -87,6 +87,8 @@ def refresh_one(name):
     return collect(providers=[name])[name]
 
 def refresh_services():
+    if DEMO:
+        return  # demo mode shows only the made-up fixtures, never account data
     rows = current_services()
     due = {name:0 for name in PROVIDERS}
     with ThreadPoolExecutor(max_workers=len(PROVIDERS)) as pool:

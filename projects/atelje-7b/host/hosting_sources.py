@@ -180,13 +180,13 @@ def collect_hosting(provider, now=None, *, env=None, open_=None):
         with exc:
             retry = retry_seconds(exc.headers, now)
             if exc.code == 429 or (exc.code == 403 and retry is not None):
-                return empty(provider, "rate_limited", retry_after_s=retry)
+                return empty(provider, "rate_limited", retry_after_s=retry, scope=scope)
             if exc.code in (401, 403):
                 return empty(provider, "unauthorized", reason="permission_required")
             if exc.code == 404:
                 body = exc.read(4096).lower()
                 reason = "plan_not_found" if b"plan not found" in body else "report_not_found"
                 return empty(provider, "unavailable", reason=reason, checked_at=now)
-        return empty(provider, "unavailable", reason="provider_error")
+        return empty(provider, "unavailable", reason="provider_error", scope=scope)
     except (OSError, URLError, TypeError, KeyError, ValueError, InvalidOperation, AttributeError, OverflowError):
-        return empty(provider, "unavailable", reason="read_failed")
+        return empty(provider, "unavailable", reason="read_failed", scope=scope)

@@ -188,10 +188,17 @@ def send(s,pages,checkpoint=None):
 if __name__=='__main__':
  lock=(W/'usage-bridge.lock').open('w');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  from service_panel import refresh_services
- Thread(target=refresh_services,daemon=True).start()
+ from paths import DEMO
+ if not DEMO:Thread(target=refresh_services,daemon=True).start()
  s=None
  next_pages=0
- last_quota=json.loads((W/'quota-snapshot.json').read_text())
+ snapshot=W/'quota-snapshot.json'
+ if snapshot.is_file():
+  last_quota=json.loads(snapshot.read_text())
+ else:
+  # First run: no saved reading yet. Fall back to unknown values (never demo numbers) until a live reading arrives.
+  logging.info('No saved quota snapshot yet; starting with unknown subscription values')
+  last_quota=[time(),[[(label,None,None,None,True) for label in labels] for labels in (['Weekly','Session','Model week'],['Weekly','Session'],['Team weekly'])]]
  while True:
   try:
    if s is None:
